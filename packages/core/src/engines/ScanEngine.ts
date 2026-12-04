@@ -8,6 +8,12 @@ export interface EngineScanResult {
   warnings: string[];
 }
 
+/** Extra settings for one engine run. Engines ignore what does not apply to them. */
+export interface ScanOptions {
+  /** DAST: absolute URLs on the target to request before crawling, so routes without links are found too. */
+  seedUrls?: string[];
+}
+
 /**
  * SRS class ScanEngine {abstract}. Every scanner (SAST, DAST, later IAST) extends it,
  * so ScanPipeline can run any engine in exactly the same way.
@@ -20,7 +26,7 @@ export abstract class ScanEngine {
   abstract checkPrerequisites(): Promise<void>;
 
   /** Run the scan. The target is a project path for SAST and a URL for DAST. */
-  abstract scan(target: string): Promise<EngineScanResult>;
+  abstract scan(target: string, options?: ScanOptions): Promise<EngineScanResult>;
 
   /** Turn the tool's raw output (Semgrep JSON, ZAP report) into AegisCode findings. */
   protected abstract normalize(raw: unknown): EngineScanResult;

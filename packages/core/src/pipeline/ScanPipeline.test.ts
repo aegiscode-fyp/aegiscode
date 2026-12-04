@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { EngineType } from "../domain/EngineType.js";
 import { Finding } from "../domain/Finding.js";
-import { type EngineScanResult, ScanEngine } from "../engines/ScanEngine.js";
+import { type EngineScanResult, ScanEngine, type ScanOptions } from "../engines/ScanEngine.js";
 import { DependencyError, InvalidInputError } from "../errors.js";
 import { FindingsStore } from "../store/FindingsStore.js";
 import { ScanPipeline } from "./ScanPipeline.js";
@@ -71,5 +71,47 @@ describe("ScanPipeline", () => {
   it("rejects non-http URLs for dynamic scans", () => {
     const pipeline = new ScanPipeline([]);
     expect(() => pipeline.validateUrl("ftp://example.com")).toThrow(InvalidInputError);
+  });
+});
+
+/** Remembers the target and options of each DAST run. */
+class RecordingDastEngine extends ScanEngine {
+  readonly engineType: EngineType = "DAST";
+  readonly calls: { target: string; options?: ScanOptions }[] = [];
+  async checkPrerequisites(): Promise<void> {}
+  async scan(target: string, options?: ScanOptions): Promise<EngineScanResult> {
+    this.calls.push({ target, options });
+    return this.normalize(undefined);
+  }
+  protected normalize(_raw: unknown): EngineScanResult {
+    return { findings: [], warnings: [] };
+  }
+}
+
+describe("ScanPipeline dynamic scans", () => {
+  it("scans a local target and turns paths into URLs on it", async () => {
+    const engine = new RecordingDastEngine();
+    await new ScanPipeline([engine]).performDynamicScan("http://localhost:3000", { paths: ["/products?search=a"] });
+    expect(engine.calls).toEqual([
+      { target: "http://localhost:3000/", options: { seedUrls: ["http://localhost:3000/products?search=a"] } },
+    ]);
+  });
+
+  it("refuses a public target unless allowRemoteTarget is set", async () => {
+    const engine = new RecordingDastEngine();
+    const pipeline = new ScanPipeline([engine]);
+    await expect(pipeline.performDynamicScan("https://example.com")).rejects.toBeInstanceOf(InvalidInputError);
+    await pipeline.performDynamicScan("https://example.com", { allowRemoteTarget: true });
+    expect(engine.calls).toHaveLength(1);
+  });
+
+  it("refuses paths on another host and URLs with credentials", async () => {
+    const pipeline = new ScanPipeline([new RecordingDastEngine()]);
+    await expect(
+      pipeline.performDynamicScan("http://localhost:3000", { paths: ["http://evil.test/x"] }),
+    ).rejects.toThrow(/not on the target/);
+    await expect(pipeline.performDynamicScan("http://user:pw@localhost:3000")).rejects.toBeInstanceOf(
+      InvalidInputError,
+    );
   });
 });

@@ -47,7 +47,9 @@ export function describeFindings(findings: readonly FindingJson[], max = 10): st
   const lines = findings.slice(0, max).map((finding) => {
     const where = finding.location.file
       ? `${finding.location.file}:${finding.location.line ?? "?"}`
-      : (finding.location.url ?? "unknown location");
+      : finding.location.url
+        ? `${finding.location.url}${finding.location.param ? ` (parameter "${finding.location.param}")` : ""}`
+        : "unknown location";
     const summary = finding.message.split(/(?<=\.)\s/)[0];
     return `- [${finding.severity}] ${finding.vulnerabilityType} at ${where} - ${summary}`;
   });
