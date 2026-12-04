@@ -22,6 +22,13 @@ describe("ZapReportParser", () => {
     expect(warnings).toEqual([]);
   });
 
+  it("keeps ZAP's confidence for the correlation score", () => {
+    const { findings } = new ZapReportParser().parse(vulnerable, local);
+    const confidence = (type: string) => findings.find((finding) => finding.vulnerabilityType === type)!.confidence;
+    expect(confidence("sql-injection")).toBe("low");
+    expect(confidence("xss")).toBe("medium");
+  });
+
   it("keeps no query string, because it holds ZAP's attack values", () => {
     const { findings } = new ZapReportParser().parse(vulnerable, local);
     expect(findings.every((finding) => !finding.location.url?.includes("?"))).toBe(true);

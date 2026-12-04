@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type EngineScanResult, Finding, ScanFailedError, type Severity } from "@aegiscode/core";
+import { type Confidence, type EngineScanResult, Finding, ScanFailedError, type Severity } from "@aegiscode/core";
 import { TARGETED_RULES } from "./ZapPlanBuilder.js";
 
 interface ZapInstance {
@@ -32,6 +32,9 @@ export interface ZapParseOptions {
 }
 
 const RISK_SEVERITY: Record<string, Severity> = { "3": "high", "2": "medium", "1": "low" };
+
+/** ZAP confidence: 1 low, 2 medium, 3 high, 4 confirmed by a user. */
+const ZAP_CONFIDENCE: Record<string, Confidence> = { "1": "low", "2": "medium", "3": "high", "4": "high" };
 
 /** Severity and fix of a confirmed attack; the severity is the one the SAST rules use for the same class. */
 const FIXES: Record<string, { severity: Severity; fix: string }> = {
@@ -124,6 +127,7 @@ export class ZapReportParser {
       location: { url, param },
       ruleId: `zap-${pluginId}`,
       cwe: this.cwe(alert.cweid),
+      confidence: ZAP_CONFIDENCE[alert.confidence ?? ""],
     });
   }
 
@@ -142,6 +146,7 @@ export class ZapReportParser {
       location: { url },
       ruleId: `zap-${pluginId}`,
       cwe: this.cwe(alert.cweid),
+      confidence: ZAP_CONFIDENCE[alert.confidence ?? ""],
     });
   }
 
