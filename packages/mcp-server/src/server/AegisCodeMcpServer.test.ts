@@ -45,7 +45,7 @@ describe("AegisCodeMcpServer", () => {
   it("lists its tools to an agent", async () => {
     const client = await connect(await newServer());
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name)).toEqual(["ping", "scan_static", "get_findings"]);
+    expect(tools.map((tool) => tool.name)).toEqual(["ping", "scan_static", "scan_dynamic", "get_findings"]);
     expect(tools[0]?.annotations?.readOnlyHint).toBe(true);
     await client.close();
   });
@@ -57,8 +57,8 @@ describe("AegisCodeMcpServer", () => {
     expect(result.structuredContent).toEqual({
       server: "aegiscode",
       version: "0.1.0",
-      tools: ["ping", "scan_static", "get_findings"],
-      engines: ["SAST"],
+      tools: ["ping", "scan_static", "scan_dynamic", "get_findings"],
+      engines: ["SAST", "DAST"],
     });
     await client.close();
   });

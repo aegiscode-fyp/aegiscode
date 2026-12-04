@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { FindingsStore, ScanPipeline, type ScanEngine } from "@aegiscode/core";
+import { DastEngine } from "@aegiscode/engine-dast";
 import { SastEngine } from "@aegiscode/engine-sast";
 import { type Logger, StderrLogger } from "../logging/Logger.js";
 import type { BaseTool } from "../tools/BaseTool.js";
@@ -13,7 +14,7 @@ const BUNDLED_RULES_DIR = fileURLToPath(new URL("./rules/", import.meta.url));
 export interface CreateServerOptions {
   /** Project to scan. Default: the folder the agent started the server in. */
   projectDir?: string;
-  /** Default: the SAST engine with the bundled rules. Phase 6 adds the DAST engine. */
+  /** Default: the SAST engine with the bundled rules and the DAST engine (ZAP in Docker). */
   engines?: ScanEngine[];
   /** Default: createDefaultTools(). Tests pass their own. */
   tools?: BaseTool[];
@@ -25,7 +26,7 @@ export function createServer(options: CreateServerOptions = {}): AegisCodeMcpSer
   const projectDir = options.projectDir ?? process.cwd();
   const logger = options.logger ?? new StderrLogger();
   const store = new FindingsStore(projectDir);
-  const engines = options.engines ?? [new SastEngine({ rulesDir: BUNDLED_RULES_DIR })];
+  const engines = options.engines ?? [new SastEngine({ rulesDir: BUNDLED_RULES_DIR }), new DastEngine()];
   const pipeline = new ScanPipeline(engines, store);
   return new AegisCodeMcpServer(
     SERVER_NAME,

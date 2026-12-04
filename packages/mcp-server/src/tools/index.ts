@@ -1,6 +1,7 @@
 import type { BaseTool } from "./BaseTool.js";
 import { GetFindingsTool } from "./GetFindingsTool.js";
 import { PingTool } from "./PingTool.js";
+import { ScanDynamicTool } from "./ScanDynamicTool.js";
 import { ScanStaticTool } from "./ScanStaticTool.js";
 
 /**
@@ -11,7 +12,7 @@ export function createDefaultTools(): BaseTool[] {
   return [
     new PingTool(),
     new ScanStaticTool(),
+    new ScanDynamicTool(),
     new GetFindingsTool(),
-    // new ScanDynamicTool(),   // Phase 6
   ];
 }
