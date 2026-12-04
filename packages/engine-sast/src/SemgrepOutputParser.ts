@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  type Confidence,
   type EngineScanResult,
   Finding,
   SEVERITIES,
@@ -84,7 +85,13 @@ export class SemgrepOutputParser {
       location: { file, line: result.start.line, column: result.start.col },
       ruleId,
       cwe: typeof metadata.cwe === "string" ? metadata.cwe : undefined,
+      confidence: this.confidence(metadata.confidence),
     });
+  }
+
+  private confidence(value: unknown): Confidence | undefined {
+    const lower = typeof value === "string" ? value.toLowerCase() : "";
+    return lower === "low" || lower === "medium" || lower === "high" ? lower : undefined;
   }
 
   private severity(aegiscodeSeverity: unknown, semgrepSeverity: string): Severity {

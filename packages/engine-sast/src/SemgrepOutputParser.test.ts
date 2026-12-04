@@ -26,6 +26,13 @@ describe("SemgrepOutputParser", () => {
     expect(xss.location.file).toBe("src/routes/users.js");
   });
 
+  it("keeps the rule's confidence for the correlation score", () => {
+    const { findings } = parser.parse(fixture);
+    expect(findings.find((finding) => finding.vulnerabilityType === "sql-injection")!.confidence).toBe("high");
+    // The xss rule in the fixture has no confidence metadata.
+    expect(findings.find((finding) => finding.vulnerabilityType === "xss")!.confidence).toBeUndefined();
+  });
+
   it("falls back to Semgrep's severity when the rule has no aegiscode_severity", () => {
     const xss = parser.parse(fixture).findings.find((finding) => finding.vulnerabilityType === "xss")!;
     expect(xss.severity).toBe("medium");
