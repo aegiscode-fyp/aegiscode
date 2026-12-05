@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, relative, resolve, sep } from "node:path";
 
 /** The lines of one route handler in the project's source. */
@@ -32,6 +32,11 @@ const ROUTE_PATTERNS = [
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
+/** Source files that can declare routes, and folders that never hold the project's own routes. */
+const SOURCE_FILE = /\.(?:[cm]?js|jsx|[cm]?ts|tsx)$/;
+const SKIPPED_DIRS = new Set(["node_modules", "dist", "build", "out", "coverage", "vendor", "bower_components"]);
+const MAX_PROJECT_FILES = 5000;
+
 /**
  * Maps a URL path to the route handlers that serve it, so a DAST finding on a URL can be
  * matched with SAST findings inside the handler's code. Only built from files that already
@@ -63,6 +68,54 @@ export class RouteIndex {
       }
     }
     return new RouteIndex(handlers);
+  }
+
+  /**
+   * Every route of the project's own JavaScript/TypeScript files (not node_modules, build
+   * output or hidden folders), so a DAST finding can be tied to its handler even when SAST
+   * reported nothing in that file. At most 5000 files.
+   */
+  static async buildForProject(projectDir: string): Promise<RouteIndex> {
+    const root = resolve(projectDir);
+    const files: string[] = [];
+    const walk = async (dir: string): Promise<void> => {
+      let entries;
+      try {
+        entries = await readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      entries.sort((a, b) => a.name.localeCompare(b.name));
+      for (const entry of entries) {
+        if (files.length >= MAX_PROJECT_FILES) return;
+        if (entry.name.startsWith(".")) continue;
+        const absolute = resolve(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (!SKIPPED_DIRS.has(entry.name)) await walk(absolute);
+        } else if (entry.isFile() && SOURCE_FILE.test(entry.name)) {
+          files.push(relative(root, absolute).split(sep).join("/"));
+        }
+      }
+    };
+    await walk(root);
+    return RouteIndex.build(root, files);
+  }
+
+  /** The route handler whose lines contain this code location, if any. */
+  handlerAt(file: string, line: number): RouteHandler | undefined {
+    return this.handlers.find((h) => h.file === file && line >= h.startLine && line <= h.endLine);
+  }
+
+  /**
+   * The one route (file + route path) that serves this URL and reads this parameter, or
+   * undefined when there is none or it is not clear which file it is. Uses the same rule as
+   * the correlation engine's route-handler match.
+   */
+  routeOf(urlPath: string, param: string): { file: string; path: string } | undefined {
+    const handlers = this.handlersFor(urlPath).filter((handler) => handler.words.has(param));
+    if (new Set(handlers.map((handler) => handler.file)).size !== 1) return undefined;
+    const [first] = [...handlers].sort((a, b) => a.path.localeCompare(b.path));
+    return { file: first!.file, path: first!.path };
   }
 
   /** The route handlers declared in one file. */

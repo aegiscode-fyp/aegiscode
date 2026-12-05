@@ -278,6 +278,39 @@ describe("ScanPipeline.previewPayload", () => {
     expect(preview.payload.findings[0]!.location!.file).toMatch(/^sha256:[0-9a-f]{64}$/);
   });
 
+  it("keeps a finding's fingerprint when SAST confirms a DAST-only finding later", async () => {
+    const dir = await tempDir();
+    await writeFile(
+      join(dir, "app.js"),
+      'app.get("/products", (req, res) => {\n  db.query("SELECT " + req.query.search);\n});\n',
+    );
+    const dastFinding = new Finding({
+      findingId: "d1",
+      engine: "DAST",
+      vulnerabilityType: "sql-injection",
+      severity: "critical",
+      message: "ZAP",
+      location: { url: "http://localhost:3100/products", param: "search" },
+    });
+    const sastFinding = new Finding({ ...sqli().toJSON(), location: { file: "app.js", line: 2 } });
+    const store = new FindingsStore(dir);
+
+    // First upload: only DAST has results (like the live test, where SAST found nothing).
+    const first = new ScanPipeline([new FixedEngine("SAST", []), new FixedEngine("DAST", [dastFinding])], store);
+    await first.performStaticScan(dir);
+    await first.performDynamicScan("http://localhost:3100/");
+    const before = await first.previewPayload(options(dir));
+
+    // Second upload: SAST now finds the same bug, so it is merged with the DAST finding.
+    const second = new ScanPipeline([new FixedEngine("SAST", [sastFinding])], store);
+    await second.performStaticScan(dir);
+    const after = await second.previewPayload(options(dir));
+
+    expect(before.payload.findings.map((f) => f.reportingEngines)).toEqual([["DAST"]]);
+    expect(after.payload.findings.map((f) => f.reportingEngines)).toEqual([["SAST", "DAST"]]);
+    expect(after.payload.findings[0]!.fingerprint).toBe(before.payload.findings[0]!.fingerprint);
+  });
+
   it("asks for a scan when nothing is stored", async () => {
     const dir = await tempDir();
     const pipeline = new ScanPipeline([], new FindingsStore(dir));

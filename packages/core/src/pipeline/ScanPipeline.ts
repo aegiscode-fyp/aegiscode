@@ -196,12 +196,15 @@ export class ScanPipeline {
     const correlated = await this.correlateScans(scans, projectDir);
     const sast = scans.find((scan) => scan.engine === "SAST");
     const source = sast ? await SourceLines.load(projectDir, filesOf(sast)) : SourceLines.none;
+    // All of the project's routes, so a finding's identity does not depend on which engine found it.
+    const routes = await RouteIndex.buildForProject(projectDir);
     const findings = correlated.map((finding) =>
       this.anonymizer.anonymize(finding, {
         hashKey: options.hashKey,
         redactPaths: options.redactPaths,
         endpoints: options.endpoints,
         source,
+        routes,
       }),
     );
     const startedAt = Math.min(...scans.map((scan) => Date.parse(scan.startedAt)));

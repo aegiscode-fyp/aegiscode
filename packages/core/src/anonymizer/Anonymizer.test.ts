@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CorrelatedFinding } from "../correlation/CorrelatedFinding.js";
+import { RouteIndex } from "../correlation/RouteIndex.js";
 import { Finding, type FindingProps } from "../domain/Finding.js";
 import { Anonymizer } from "./Anonymizer.js";
 import { SourceLines } from "./SourceLines.js";
@@ -182,5 +183,73 @@ describe("Anonymizer", () => {
     const a = anonymizer.anonymize(one(sastProps));
     const b = anonymizer.anonymize(one({ ...sastProps, location: { file: "src/pay.js", line: 3 } }));
     expect(a.fingerprint).not.toBe(b.fingerprint);
+  });
+});
+
+describe("Anonymizer fingerprints and route handlers", () => {
+  const anonymizer = new Anonymizer();
+  const ROUTES = [
+    'router.get("/products", (req, res) => {',
+    "  const search = req.query.search;",
+    '  db.query("SELECT * FROM p WHERE name = \'" + search + "\'");',
+    "});",
+  ].join("\n");
+  const routes = new RouteIndex(RouteIndex.handlersInSource("src/routes.js", ROUTES));
+  const sast = new Finding({
+    findingId: "s1",
+    engine: "SAST",
+    vulnerabilityType: "sql-injection",
+    severity: "high",
+    message: "m",
+    location: { file: "src/routes.js", line: 3 },
+  });
+  const dast = (url: string, param: string) =>
+    new Finding({
+      findingId: `d-${url}-${param}`,
+      engine: "DAST",
+      vulnerabilityType: "sql-injection",
+      severity: "critical",
+      message: "m",
+      location: { url, param },
+    });
+
+  it("gives a bug in a route handler the same identity whether SAST, DAST or both found it", () => {
+    const sastOnly = anonymizer.anonymize(new CorrelatedFinding(sast), { routes });
+    const dastOnly = anonymizer.anonymize(new CorrelatedFinding(dast("http://localhost:3100/products", "search")), {
+      routes,
+    });
+    const both = new CorrelatedFinding(sast);
+    both.addSource(dast("http://localhost:3100/products", "search"), "route-handler");
+    const bothAnonymized = anonymizer.anonymize(both, { routes });
+
+    expect(dastOnly.fingerprint).toBe(sastOnly.fingerprint);
+    expect(bothAnonymized.fingerprint).toBe(sastOnly.fingerprint);
+  });
+
+  it("also matches a router mounted under a prefix, and ignores host and port", () => {
+    const mounted = anonymizer.anonymize(new CorrelatedFinding(dast("http://127.0.0.1:8080/api/products", "search")), {
+      routes,
+    });
+    expect(mounted.fingerprint).toBe(anonymizer.anonymize(new CorrelatedFinding(sast), { routes }).fingerprint);
+  });
+
+  it("falls back to the URL when no handler reads that parameter", () => {
+    const page = anonymizer.anonymize(new CorrelatedFinding(dast("http://localhost:3100/products", "page")), { routes });
+    const sastOnly = anonymizer.anonymize(new CorrelatedFinding(sast), { routes });
+    expect(page.fingerprint).not.toBe(sastOnly.fingerprint);
+  });
+
+  it("uses the code on the line for code outside any handler", () => {
+    const helper = new Finding({ ...sast.toJSON(), findingId: "s2", location: { file: "src/db.js", line: 1 } });
+    const a = anonymizer.anonymize(new CorrelatedFinding(helper), {
+      routes,
+      source: SourceLines.fromText({ "src/db.js": "db.exec(sql);\n" }),
+    });
+    const moved = new Finding({ ...helper.toJSON(), location: { file: "src/db.js", line: 3 } });
+    const b = anonymizer.anonymize(new CorrelatedFinding(moved), {
+      routes,
+      source: SourceLines.fromText({ "src/db.js": "\n\ndb.exec(sql);\n" }),
+    });
+    expect(a.fingerprint).toBe(b.fingerprint);
   });
 });
