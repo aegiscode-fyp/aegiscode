@@ -27,6 +27,7 @@ export const FindingSchema = z.object({
   ruleId: z.string().optional(),
   cwe: z.string().optional(),
   confidence: z.enum(["low", "medium", "high"]).optional().describe("The engine's own confidence"),
+  owasp: z.array(z.string()).optional(),
 });
 
 /** One vulnerability after correlation: the findings of all engines that reported it (FR-08). */
@@ -40,6 +41,7 @@ export const CorrelatedFindingSchema = z.object({
   locations: z.array(LocationSchema).describe("Code locations first, then URLs"),
   ruleIds: z.array(z.string()),
   cwe: z.string().optional(),
+  owasp: z.array(z.string()).optional().describe('OWASP Top 10 codes, e.g. ["A03:2021", "A05:2025"]'),
   matchedBy: z
     .array(z.enum(["same-location", "route-handler"]))
     .describe("Rules that merged the findings; empty when only one finding was reported"),

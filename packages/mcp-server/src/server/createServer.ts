@@ -19,6 +19,8 @@ export interface CreateServerOptions {
   /** Default: createDefaultTools(). Tests pass their own. */
   tools?: BaseTool[];
   logger?: Logger;
+  /** Default: process.env. */
+  env?: Readonly<Record<string, string | undefined>>;
 }
 
 /** Composition root: creates every object and wires them together (dependency injection). */
@@ -31,7 +33,7 @@ export function createServer(options: CreateServerOptions = {}): AegisCodeMcpSer
   return new AegisCodeMcpServer(
     SERVER_NAME,
     SERVER_VERSION,
-    { projectDir, pipeline, store, logger },
+    { projectDir, pipeline, store, logger, env: options.env ?? process.env },
     options.tools ?? createDefaultTools(),
   );
 }
