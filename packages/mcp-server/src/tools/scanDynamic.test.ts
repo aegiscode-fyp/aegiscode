@@ -1,4 +1,4 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -107,3 +107,67 @@ describe("scan_dynamic", () => {
     await client.close();
   });
 });
+
+describe("get_findings after scan_static and scan_dynamic", () => {
+  it("merges the SAST and DAST findings of the same bug", async () => {
+    const projectDir = await mkdtemp(join(tmpdir(), "aegiscode-correlate-"));
+    await writeFile(
+      join(projectDir, "app.js"),
+      'app.get("/products", (req, res) => {\n  db.query("SELECT * FROM p WHERE name = \'" + req.query.search + "\'");\n});\n',
+    );
+    const sast = new FixedSastEngine([
+      new Finding({
+        findingId: "s1",
+        engine: "SAST",
+        vulnerabilityType: "sql-injection",
+        severity: "high",
+        confidence: "high",
+        message: "SQL query built from request input. Use placeholders.",
+        location: { file: "app.js", line: 2, column: 3 },
+        ruleId: "aegiscode.javascript.sql-injection.tainted-query",
+      }),
+    ]);
+    const server = createServer({ projectDir, engines: [sast, new FakeDastEngine()], logger: new SilentLogger() });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await server.start(serverSide);
+    const client = new Client({ name: "test-agent", version: "1.0.0" });
+    await client.connect(clientSide);
+
+    await client.callTool({ name: "scan_static", arguments: {} });
+    await client.callTool({ name: "scan_dynamic", arguments: { targetUrl: "http://localhost:3100" } });
+    const result = await client.callTool({ name: "get_findings", arguments: {} });
+
+    const output = result.structuredContent as {
+      total: number;
+      engineFindings: number;
+      findings: { reportingEngines: string[]; severity: string; confidenceScore: number; matchedBy: string[] }[];
+    };
+    expect(output.total).toBe(1);
+    expect(output.engineFindings).toBe(2);
+    expect(output.findings[0]).toMatchObject({
+      reportingEngines: ["SAST", "DAST"],
+      severity: "critical",
+      confidenceScore: 0.9,
+      matchedBy: ["route-handler"],
+    });
+    expect((result.content as { text: string }[])[0]!.text).toContain(
+      '- [critical] sql-injection at app.js:2, http://localhost:3100/products (parameter "search") [SAST+DAST, confidence 0.90]',
+    );
+    await client.close();
+  });
+});
+
+/** Stands in for Semgrep with fixed findings. */
+class FixedSastEngine extends ScanEngine {
+  readonly engineType: EngineType = "SAST";
+  constructor(private readonly findings: Finding[]) {
+    super();
+  }
+  async checkPrerequisites(): Promise<void> {}
+  async scan(): Promise<EngineScanResult> {
+    return this.normalize(undefined);
+  }
+  protected normalize(_raw: unknown): EngineScanResult {
+    return { findings: this.findings, warnings: [] };
+  }
+}

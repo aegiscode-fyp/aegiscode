@@ -1,7 +1,11 @@
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
+import type { CorrelatedFinding } from "../correlation/CorrelatedFinding.js";
+import { CorrelationEngine } from "../correlation/CorrelationEngine.js";
+import { RouteIndex } from "../correlation/RouteIndex.js";
 import type { EngineType } from "../domain/EngineType.js";
 import type { Finding } from "../domain/Finding.js";
+import { type Severity, severityRank } from "../domain/Severity.js";
 import type { ScanEngine, ScanOptions } from "../engines/ScanEngine.js";
 import { DependencyError, InvalidInputError } from "../errors.js";
 import type { FindingsStore } from "../store/FindingsStore.js";
@@ -26,6 +30,19 @@ export interface DynamicScanOptions {
   paths?: string[];
 }
 
+export interface CorrelatedFindingsFilter {
+  /** Only findings this engine reported (alone or with others). */
+  engine?: EngineType;
+  minSeverity?: Severity;
+}
+
+export interface CorrelatedFindings {
+  /** Engine findings read from the store, before merging. */
+  engineFindings: number;
+  /** Merged findings that match the filter, most severe first. */
+  findings: CorrelatedFinding[];
+}
+
 /** More seed paths than this is not a targeted scan any more. */
 const MAX_SEED_PATHS = 50;
 
@@ -40,6 +57,7 @@ export class ScanPipeline {
   constructor(
     engines: readonly ScanEngine[],
     private readonly store?: FindingsStore,
+    private readonly correlation: CorrelationEngine = new CorrelationEngine(),
   ) {
     for (const engine of engines) {
       if (this.engines.has(engine.engineType)) {
@@ -84,6 +102,31 @@ export class ScanPipeline {
     };
     await this.store?.save(result);
     return result;
+  }
+
+  /**
+   * UC-04 steps 1-4: the latest stored results of every engine, correlated and deduplicated.
+   * Route handlers are read from the files SAST reported, only when a DAST finding on a URL
+   * parameter could match them.
+   */
+  async getCorrelatedFindings(filter: CorrelatedFindingsFilter = {}): Promise<CorrelatedFindings> {
+    const scans = (await this.store?.getScans()) ?? [];
+    const findings = scans.flatMap((scan) => scan.findings);
+    const sast = scans.find((scan) => scan.engine === "SAST");
+    const files = sast?.findings.flatMap((finding) => (finding.location.file ? [finding.location.file] : [])) ?? [];
+    const needsRoutes = findings.some((finding) => finding.location.url && finding.location.param);
+    const routes = sast && needsRoutes && files.length > 0 ? await RouteIndex.build(sast.target, files) : RouteIndex.empty;
+
+    let correlated = this.correlation.correlate(findings, routes);
+    if (filter.engine) {
+      const engine = filter.engine;
+      correlated = correlated.filter((finding) => finding.reportingEngines.includes(engine));
+    }
+    if (filter.minSeverity) {
+      const min = severityRank(filter.minSeverity);
+      correlated = correlated.filter((finding) => severityRank(finding.severity) >= min);
+    }
+    return { engineFindings: findings.length, findings: correlated };
   }
 
   /** SRS validatePath(path): the path must exist. Returns it as an absolute path. */

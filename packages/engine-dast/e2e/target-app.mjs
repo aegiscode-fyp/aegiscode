@@ -4,10 +4,13 @@
 //   GET /greet?name=       reflected XSS   (input echoed into HTML)
 //   GET /files?name=       path traversal  (unchecked file name joined to a folder)
 // In "safe" mode the same routes are fixed, and ZAP must find none of the three.
+// The handlers are written like Express handlers (app.get(path, (req, res) => ...), req.query),
+// so the SAST rules find the same three bugs in this file and the correlation engine can
+// merge each SAST finding with ZAP's finding on the same route.
 //
 // Usage: node target-app.mjs vulnerable|safe [port]    (listens on 127.0.0.1 only)
 // No dependencies: uses Node's built-in HTTP server and SQLite (node:sqlite).
-import { readFile } from "node:fs/promises";
+import fs from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -36,48 +39,52 @@ function page(res, status, body) {
   res.end(`<!doctype html><html><head><title>Demo shop</title></head><body>${body}</body></html>`);
 }
 
-const routes = {
-  "/": (_q, res) =>
-    page(res, 200, `<h1>Demo shop (${mode})</h1><ul>
-      <li><a href="/products?search=apple">Search products</a></li>
-      <li><a href="/greet?name=guest">Greeting</a></li>
-      <li><a href="/files?name=readme.txt">Read a file</a></li></ul>`),
+// A minimal Express-style router, so the app needs no npm install.
+const handlers = new Map();
+const app = { get: (path, handler) => handlers.set(path, handler) };
 
-  "/products": (q, res) => {
-    const search = q.get("search") ?? "";
-    try {
-      const rows =
-        mode === "vulnerable"
-          ? db.prepare(`SELECT name, price FROM products WHERE name LIKE '%${search}%'`).all()
-          : db.prepare("SELECT name, price FROM products WHERE name LIKE ?").all(`%${search}%`);
-      page(res, 200, `<ul>${rows.map((r) => `<li>${escapeHtml(String(r.name))}: ${r.price}</li>`).join("")}</ul>`);
-    } catch (error) {
-      // The vulnerable app leaks the database error, like many real apps do.
-      page(res, 500, mode === "vulnerable" ? `<pre>SQLITE_ERROR: ${escapeHtml(error.message)}</pre>` : "Error");
-    }
-  },
+app.get("/", (req, res) =>
+  page(res, 200, `<h1>Demo shop (${mode})</h1><ul>
+    <li><a href="/products?search=apple">Search products</a></li>
+    <li><a href="/greet?name=guest">Greeting</a></li>
+    <li><a href="/files?name=readme.txt">Read a file</a></li></ul>`),
+);
 
-  "/greet": (q, res) => {
-    const name = q.get("name") ?? "guest";
-    page(res, 200, `<h1>Hello ${mode === "vulnerable" ? name : escapeHtml(name)}</h1>`);
-  },
+app.get("/products", (req, res) => {
+  const search = req.query.search ?? "";
+  try {
+    const rows =
+      mode === "vulnerable"
+        ? db.prepare(`SELECT name, price FROM products WHERE name LIKE '%${search}%'`).all()
+        : db.prepare("SELECT name, price FROM products WHERE name LIKE ?").all(`%${search}%`);
+    page(res, 200, `<ul>${rows.map((r) => `<li>${escapeHtml(String(r.name))}: ${r.price}</li>`).join("")}</ul>`);
+  } catch (error) {
+    // The vulnerable app leaks the database error, like many real apps do.
+    page(res, 500, mode === "vulnerable" ? `<pre>SQLITE_ERROR: ${escapeHtml(error.message)}</pre>` : "Error");
+  }
+});
 
-  "/files": async (q, res) => {
-    const name = q.get("name") ?? "";
-    if (mode === "safe" && !ALLOWED_FILES.has(name)) return page(res, 404, "No such file");
-    try {
-      const text = await readFile(join(FILES_DIR, name), "utf8");
-      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end(text);
-    } catch {
-      page(res, 404, "No such file");
-    }
-  },
-};
+app.get("/greet", (req, res) => {
+  const name = req.query.name ?? "guest";
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+  res.end(`<!doctype html><html><body><h1>Hello ${mode === "vulnerable" ? name : escapeHtml(name)}</h1></body></html>`);
+});
 
-createServer(async (req, res) => {
-  const url = new URL(req.url ?? "/", "http://localhost");
-  const route = routes[url.pathname];
-  if (!route) return page(res, 404, "Not found");
-  await route(url.searchParams, res);
+app.get("/files", async (req, res) => {
+  const name = req.query.name ?? "";
+  if (mode === "safe" && !ALLOWED_FILES.has(name)) return page(res, 404, "No such file");
+  try {
+    const text = await fs.readFile(join(FILES_DIR, name), "utf8");
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end(text);
+  } catch {
+    page(res, 404, "No such file");
+  }
+});
+
+createServer(async (request, res) => {
+  const url = new URL(request.url ?? "/", "http://localhost");
+  const handler = handlers.get(url.pathname);
+  if (!handler) return page(res, 404, "Not found");
+  await handler({ query: Object.fromEntries(url.searchParams) }, res);
 }).listen(port, "127.0.0.1", () => console.log(`${mode} demo shop on http://127.0.0.1:${port}`));

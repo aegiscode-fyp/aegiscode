@@ -1,6 +1,9 @@
 import type { EngineType } from "./EngineType.js";
 import type { Severity } from "./Severity.js";
 
+/** How sure the engine is about one finding (Semgrep rule metadata, ZAP alert confidence). */
+export type Confidence = "low" | "medium" | "high";
+
 /** Where a finding was observed. SAST fills file/line, DAST fills url/param. */
 export interface FindingLocation {
   /** Project-relative path, never an absolute path (SRS FR-10). */
@@ -24,6 +27,8 @@ export interface FindingProps {
   ruleId?: string;
   /** e.g. "CWE-89" */
   cwe?: string;
+  /** The engine's own confidence; the correlation engine turns it into a score. */
+  confidence?: Confidence;
 }
 
 /** One vulnerability reported by one engine (SRS class: Finding). Immutable. */
@@ -36,6 +41,7 @@ export class Finding {
   readonly location: Readonly<FindingLocation>;
   readonly ruleId?: string;
   readonly cwe?: string;
+  readonly confidence?: Confidence;
 
   constructor(props: FindingProps) {
     this.findingId = props.findingId;
@@ -46,6 +52,7 @@ export class Finding {
     this.location = Object.freeze({ ...props.location });
     this.ruleId = props.ruleId;
     this.cwe = props.cwe;
+    this.confidence = props.confidence;
   }
 
   /**
@@ -75,6 +82,7 @@ export class Finding {
       location: { ...this.location },
       ruleId: this.ruleId,
       cwe: this.cwe,
+      confidence: this.confidence,
     };
   }
 }

@@ -17,6 +17,16 @@ interface StoreFile {
   scans: Partial<Record<EngineType, StoredScan>>;
 }
 
+/** The stored result of the latest scan of one engine. */
+export interface StoredScanResult {
+  engine: EngineType;
+  /** Absolute path or URL that was scanned; SAST file paths are relative to it. */
+  target: string;
+  startedAt: string;
+  durationMs: number;
+  findings: Finding[];
+}
+
 export interface FindingsFilter {
   engine?: EngineType;
   minSeverity?: Severity;
@@ -47,12 +57,27 @@ export class FindingsStore {
     await writeFile(this.filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
   }
 
-  /** Stored findings, most severe first, optionally filtered. */
-  async getFindings(filter: FindingsFilter = {}): Promise<Finding[]> {
+  /** The latest stored scan of each engine. */
+  async getScans(): Promise<StoredScanResult[]> {
     const data = await this.read();
-    let findings = Object.values(data.scans).flatMap((scan) =>
-      (scan?.findings ?? []).map((props) => new Finding(props)),
+    return Object.entries(data.scans).flatMap(([engine, scan]) =>
+      scan
+        ? [
+            {
+              engine: engine as EngineType,
+              target: scan.target,
+              startedAt: scan.startedAt,
+              durationMs: scan.durationMs,
+              findings: scan.findings.map((props) => new Finding(props)),
+            },
+          ]
+        : [],
     );
+  }
+
+  /** Stored engine findings (not correlated), most severe first, optionally filtered. */
+  async getFindings(filter: FindingsFilter = {}): Promise<Finding[]> {
+    let findings = (await this.getScans()).flatMap((scan) => scan.findings);
     if (filter.engine) {
       findings = findings.filter((finding) => finding.engine === filter.engine);
     }
