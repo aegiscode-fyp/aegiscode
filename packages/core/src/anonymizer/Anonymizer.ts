@@ -1,5 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 import type { CorrelatedFinding } from "../correlation/CorrelatedFinding.js";
+import { RouteIndex } from "../correlation/RouteIndex.js";
 import type { EngineType } from "../domain/EngineType.js";
 import type { Severity } from "../domain/Severity.js";
 import { SourceLines } from "./SourceLines.js";
@@ -59,6 +60,11 @@ export interface AnonymizeOptions {
   endpoints?: EndpointMode;
   /** Source of the files with findings, for line-independent fingerprints. */
   source?: SourceLines;
+  /**
+   * The project's routes (RouteIndex.buildForProject), so a bug inside a route handler has the
+   * same fingerprint whether SAST, DAST or both reported it.
+   */
+  routes?: RouteIndex;
 }
 
 const TYPE = /^[a-z0-9][a-z0-9-]{0,127}$/;
@@ -100,7 +106,14 @@ export class Anonymizer {
     const vulnerabilityType = slug(json.vulnerabilityType);
 
     const anonymized: AnonymizedFinding = {
-      fingerprint: fingerprint(vulnerabilityType, finding, file, line, options.source ?? SourceLines.none),
+      fingerprint: fingerprint(
+        vulnerabilityType,
+        finding,
+        file,
+        line,
+        options.source ?? SourceLines.none,
+        options.routes ?? RouteIndex.empty,
+      ),
       vulnerabilityType,
       severity: json.severity,
       reportingEngines: json.reportingEngines,
@@ -134,10 +147,13 @@ export class Anonymizer {
 }
 
 /**
- * Identity of the issue, the same in every scan until the code itself changes:
- * - code findings: type + file + a hash of the code on the line (not the line number, so
- *   adding lines above it does not make it a new finding);
- * - DAST-only findings: type + URL path + parameter, without host and port.
+ * Identity of the issue: the same in every scan, and the same whichever engines found it.
+ * - Inside a route handler: type + the handler's file and route path. SAST knows the file and
+ *   line, DAST knows the URL and parameter; both lead to the same handler, so a bug keeps its
+ *   identity when the second engine confirms it later. One finding per type per handler.
+ * - Other code: type + file + a hash of the code on the line (not the line number, so adding
+ *   lines above it does not make it a new finding).
+ * - A URL no handler could be found for: type + URL path + parameter, without host and port.
  * The inputs are hashed here and never sent.
  */
 function fingerprint(
@@ -146,18 +162,20 @@ function fingerprint(
   file: string | undefined,
   line: number | undefined,
   source: SourceLines,
+  routes: RouteIndex,
 ): string {
-  let key: string;
   if (file !== undefined && line !== undefined) {
+    const handler = routes.handlerAt(file, line);
+    if (handler) return sha256(`route\0${type}\0${handler.file}\0${handler.path}`);
     const code = source.codeAt(file, line);
-    key = code ? `code\0${type}\0${file}\0${sha256(code.code)}\0${code.occurrence}` : `line\0${type}\0${file}\0${line}`;
-  } else {
-    const web = finding.locations.find((at) => at.url !== undefined);
-    key = web
-      ? `web\0${type}\0${endpointOf(web.url!) ?? ""}\0${web.param ?? ""}`
-      : `other\0${type}\0${file ?? ""}\0${finding.correlationId}`;
+    return sha256(code ? `code\0${type}\0${file}\0${sha256(code.code)}\0${code.occurrence}` : `line\0${type}\0${file}\0${line}`);
   }
-  return sha256(key);
+  const web = finding.locations.find((at) => at.url !== undefined);
+  if (!web) return sha256(`other\0${type}\0${file ?? ""}\0${finding.correlationId}`);
+  const path = endpointOf(web.url!) ?? "";
+  const route = web.param !== undefined ? routes.routeOf(path, web.param) : undefined;
+  if (route) return sha256(`route\0${type}\0${route.file}\0${route.path}`);
+  return sha256(`web\0${type}\0${path}\0${web.param ?? ""}`);
 }
 
 /** A project-relative path the platform accepts, or undefined. */

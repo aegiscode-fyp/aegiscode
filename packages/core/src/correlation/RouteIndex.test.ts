@@ -84,3 +84,28 @@ describe("RouteIndex.build", () => {
     ]);
   });
 });
+
+describe("RouteIndex project-wide lookups", () => {
+  it("indexes the project's own source files, not dependencies, build output or hidden folders", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "aegiscode-routes-"));
+    for (const folder of ["src", "node_modules/lib", "dist", ".cache"]) await mkdir(join(dir, folder), { recursive: true });
+    await writeFile(join(dir, "src", "routes.ts"), EXPRESS);
+    for (const skipped of ["node_modules/lib/index.js", "dist/app.js", ".cache/x.js"]) {
+      await writeFile(join(dir, skipped), 'app.get("/skipped", () => {});\n');
+    }
+    await writeFile(join(dir, "src", "notes.md"), 'app.get("/not-code", () => {});\n');
+
+    const index = await RouteIndex.buildForProject(dir);
+
+    expect(index.handlers.map((h) => `${h.file} ${h.path}`)).toEqual(["src/routes.ts /products", "src/routes.ts /users/:id"]);
+  });
+
+  it("finds the handler of a code line and the route of a URL parameter", () => {
+    const index = new RouteIndex(RouteIndex.handlersInSource("src/routes.js", EXPRESS));
+    expect(index.handlerAt("src/routes.js", 7)?.path).toBe("/products");
+    expect(index.handlerAt("src/routes.js", 2)).toBeUndefined();
+    expect(index.routeOf("/api/products", "search")).toEqual({ file: "src/routes.js", path: "/products" });
+    expect(index.routeOf("/products", "page")).toBeUndefined();
+  });
+});
+
