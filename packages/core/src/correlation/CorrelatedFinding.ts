@@ -21,6 +21,8 @@ export interface CorrelatedFindingProps {
   locations: FindingLocation[];
   ruleIds: string[];
   cwe?: string;
+  /** OWASP Top 10 codes of the sources, at most one per edition, e.g. ["A03:2021", "A05:2025"]. */
+  owasp?: string[];
   /** Empty when the finding was reported once and nothing was merged. */
   matchedBy: MatchRule[];
   /** The engine findings merged into this one. */
@@ -132,6 +134,7 @@ export class CorrelatedFinding {
       locations: this.locations,
       ruleIds: [...new Set(ordered.flatMap((source) => (source.ruleId ? [source.ruleId] : [])))],
       cwe: ordered.find((source) => source.cwe)?.cwe,
+      owasp: owaspOf(ordered),
       matchedBy: [...this.rules].sort(),
       sources: ordered.map((source) => source.toJSON()),
     };
@@ -151,3 +154,14 @@ export class CorrelatedFinding {
     );
   }
 }
+
+/** The first code per edition (2021, 2025) in source order; undefined when there is none. */
+function owaspOf(sources: readonly Finding[]): string[] | undefined {
+  const byEdition = new Map<string, string>();
+  for (const code of sources.flatMap((source) => source.owasp ?? [])) {
+    const edition = code.slice(-4);
+    if (!byEdition.has(edition)) byEdition.set(edition, code);
+  }
+  return byEdition.size > 0 ? [...byEdition.values()].sort((a, b) => a.slice(-4).localeCompare(b.slice(-4))) : undefined;
+}
+
