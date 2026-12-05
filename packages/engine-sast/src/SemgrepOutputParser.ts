@@ -86,7 +86,18 @@ export class SemgrepOutputParser {
       ruleId,
       cwe: typeof metadata.cwe === "string" ? metadata.cwe : undefined,
       confidence: this.confidence(metadata.confidence),
+      owasp: this.owasp(metadata.owasp),
     });
+  }
+
+  /** ["A03:2021 - Injection", "A05:2025 - Injection"] -> ["A03:2021", "A05:2025"]. */
+  private owasp(value: unknown): string[] | undefined {
+    const list = Array.isArray(value) ? value : [value];
+    const codes = list.flatMap((item) => {
+      const match = typeof item === "string" ? /^(A(?:0[1-9]|10):20(?:21|25))\b/.exec(item) : null;
+      return match ? [match[1]!] : [];
+    });
+    return codes.length > 0 ? codes : undefined;
   }
 
   private confidence(value: unknown): Confidence | undefined {

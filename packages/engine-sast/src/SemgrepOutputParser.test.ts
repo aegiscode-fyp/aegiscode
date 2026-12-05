@@ -26,6 +26,11 @@ describe("SemgrepOutputParser", () => {
     expect(xss.location.file).toBe("src/routes/users.js");
   });
 
+  it("keeps the rule's OWASP codes without the names", () => {
+    const sqli = parser.parse(fixture).findings.find((finding) => finding.vulnerabilityType === "sql-injection")!;
+    expect(sqli.owasp).toEqual(["A03:2021", "A05:2025"]);
+  });
+
   it("keeps the rule's confidence for the correlation score", () => {
     const { findings } = parser.parse(fixture);
     expect(findings.find((finding) => finding.vulnerabilityType === "sql-injection")!.confidence).toBe("high");
