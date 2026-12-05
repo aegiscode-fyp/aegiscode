@@ -11,6 +11,8 @@ export interface ServerDependencies {
   pipeline: ScanPipeline;
   store: FindingsStore;
   logger: Logger;
+  /** Default: process.env. */
+  env?: Readonly<Record<string, string | undefined>>;
 }
 
 /**
@@ -35,6 +37,7 @@ export class AegisCodeMcpServer {
       pipeline: deps.pipeline,
       store: deps.store,
       logger: deps.logger,
+      env: deps.env ?? process.env,
       server: { name, version, toolNames: () => this.discoverTools() },
     };
     for (const tool of tools) {

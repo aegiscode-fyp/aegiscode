@@ -40,3 +40,17 @@ export class ScanFailedError extends AegisCodeError {
     super("SCAN_FAILED", message, options);
   }
 }
+
+/**
+ * Sending results to the central platform failed (SRS UC-04 E2/E3). The scan and its local
+ * results stay valid (NFR-10).
+ */
+export class UploadFailedError extends AegisCodeError {
+  /** HTTP status of the platform's answer, if there was one. */
+  readonly status?: number;
+
+  constructor(message: string, options?: { cause?: unknown; status?: number }) {
+    super("UPLOAD_FAILED", message, options);
+    this.status = options?.status;
+  }
+}

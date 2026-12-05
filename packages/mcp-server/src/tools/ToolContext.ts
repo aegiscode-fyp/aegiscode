@@ -12,6 +12,8 @@ export interface ToolContext {
   readonly pipeline: ScanPipeline;
   readonly store: FindingsStore;
   readonly logger: Logger;
+  /** Environment of the server process: AEGISCODE_URL and AEGISCODE_API_KEY for uploads. */
+  readonly env: Readonly<Record<string, string | undefined>>;
   readonly server: {
     readonly name: string;
     readonly version: string;

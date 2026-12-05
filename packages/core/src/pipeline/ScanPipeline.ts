@@ -1,14 +1,18 @@
 import { stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
+import { type AnonymizedFinding, Anonymizer, type EndpointMode } from "../anonymizer/Anonymizer.js";
+import { SourceLines } from "../anonymizer/SourceLines.js";
 import type { CorrelatedFinding } from "../correlation/CorrelatedFinding.js";
 import { CorrelationEngine } from "../correlation/CorrelationEngine.js";
 import { RouteIndex } from "../correlation/RouteIndex.js";
 import type { EngineType } from "../domain/EngineType.js";
-import type { Finding } from "../domain/Finding.js";
+import { Finding } from "../domain/Finding.js";
 import { type Severity, severityRank } from "../domain/Severity.js";
 import type { ScanEngine, ScanOptions } from "../engines/ScanEngine.js";
 import { DependencyError, InvalidInputError } from "../errors.js";
-import type { FindingsStore } from "../store/FindingsStore.js";
+import type { IngestClient, IngestReceipt } from "../ingest/IngestClient.js";
+import { type IngestPayload, IngestPayloadBuilder, type ScanScope, type ScanSource } from "../ingest/IngestPayload.js";
+import type { FindingsStore, StoredScanResult } from "../store/FindingsStore.js";
 import { TargetPolicy } from "./TargetPolicy.js";
 
 /** The outcome of one engine run. */
@@ -43,6 +47,32 @@ export interface CorrelatedFindings {
   findings: CorrelatedFinding[];
 }
 
+export interface PayloadOptions {
+  /** The project root; file paths are sent relative to it. */
+  projectDir: string;
+  source: ScanSource;
+  scannerVersion: string;
+  /** The project's secret for HMAC hashes (see loadPathKey); needed for redactPaths and hashed endpoints. */
+  hashKey?: string;
+  /** Strict mode: send the HMAC of each file path instead of the path. */
+  redactPaths?: boolean;
+  /** How URL paths and parameter names of dynamic findings are sent (default "none"). */
+  endpoints?: EndpointMode;
+  /** Full git commit id of the scanned code, e.g. GITHUB_SHA in CI. */
+  commit?: string;
+}
+
+/** What would be sent, shown to the user before anything leaves the machine (FR-11). */
+export interface PayloadPreview {
+  /** The exact request body. */
+  payload: IngestPayload;
+  /** Must be passed back to send exactly this payload. */
+  previewId: string;
+  /** The anonymized findings, as in the payload. */
+  findings: AnonymizedFinding[];
+  warnings: string[];
+}
+
 /** More seed paths than this is not a targeted scan any more. */
 const MAX_SEED_PATHS = 50;
 
@@ -58,6 +88,7 @@ export class ScanPipeline {
     engines: readonly ScanEngine[],
     private readonly store?: FindingsStore,
     private readonly correlation: CorrelationEngine = new CorrelationEngine(),
+    private readonly anonymizer: Anonymizer = new Anonymizer(),
   ) {
     for (const engine of engines) {
       if (this.engines.has(engine.engineType)) {
@@ -111,13 +142,7 @@ export class ScanPipeline {
    */
   async getCorrelatedFindings(filter: CorrelatedFindingsFilter = {}): Promise<CorrelatedFindings> {
     const scans = (await this.store?.getScans()) ?? [];
-    const findings = scans.flatMap((scan) => scan.findings);
-    const sast = scans.find((scan) => scan.engine === "SAST");
-    const files = sast?.findings.flatMap((finding) => (finding.location.file ? [finding.location.file] : [])) ?? [];
-    const needsRoutes = findings.some((finding) => finding.location.url && finding.location.param);
-    const routes = sast && needsRoutes && files.length > 0 ? await RouteIndex.build(sast.target, files) : RouteIndex.empty;
-
-    let correlated = this.correlation.correlate(findings, routes);
+    let correlated = await this.correlateScans(scans);
     if (filter.engine) {
       const engine = filter.engine;
       correlated = correlated.filter((finding) => finding.reportingEngines.includes(engine));
@@ -126,7 +151,114 @@ export class ScanPipeline {
       const min = severityRank(filter.minSeverity);
       correlated = correlated.filter((finding) => severityRank(finding.severity) >= min);
     }
-    return { engineFindings: findings.length, findings: correlated };
+    return { engineFindings: scans.reduce((n, scan) => n + scan.findings.length, 0), findings: correlated };
+  }
+
+  /**
+   * SRS previewPayload (UC-04 steps 5-7, FR-10, FR-11): the anonymized payload of the latest
+   * stored scan of each engine, exactly as it would be sent. Nothing is sent here.
+   *
+   * A SAST scan of a sub-folder or a single file is sent with scope "partial", so the platform
+   * never marks findings outside it as fixed. An engine whose scan ended with warnings is
+   * listed in incompleteEngines for the same reason.
+   */
+  async previewPayload(options: PayloadOptions): Promise<PayloadPreview> {
+    const stored = (await this.store?.getScans()) ?? [];
+    if (stored.length === 0) {
+      throw new InvalidInputError("There are no scan results to send. Run scan_static or scan_dynamic first.");
+    }
+    const projectDir = resolve(options.projectDir);
+    const warnings: string[] = [];
+    let scope: ScanScope = "full";
+    const scans: StoredScanResult[] = [];
+    for (const scan of stored) {
+      if (scan.engine !== "SAST" || resolve(scan.target) === projectDir) {
+        scans.push(scan);
+        continue;
+      }
+      scope = "partial";
+      warnings.push(
+        `The SAST results are from a scan of ${scan.target}, not the whole project, so they are sent as a partial ` +
+          "scan and close no findings on the dashboard. Run scan_static on the project root for a full scan.",
+      );
+      scans.push(await this.projectRelative(scan, projectDir));
+    }
+    const incompleteEngines = scans
+      .filter((scan) => scan.warnings === undefined || scan.warnings.length > 0)
+      .map((scan) => scan.engine);
+    if (incompleteEngines.length > 0) {
+      warnings.push(
+        `${incompleteEngines.join(" and ")} finished with warnings, so the dashboard will not mark findings of ` +
+          `${incompleteEngines.length > 1 ? "these engines" : "this engine"} as fixed.`,
+      );
+    }
+
+    const correlated = await this.correlateScans(scans, projectDir);
+    const sast = scans.find((scan) => scan.engine === "SAST");
+    const source = sast ? await SourceLines.load(projectDir, filesOf(sast)) : SourceLines.none;
+    const findings = correlated.map((finding) =>
+      this.anonymizer.anonymize(finding, {
+        hashKey: options.hashKey,
+        redactPaths: options.redactPaths,
+        endpoints: options.endpoints,
+        source,
+      }),
+    );
+    const startedAt = Math.min(...scans.map((scan) => Date.parse(scan.startedAt)));
+    const finishedAt = Math.max(...scans.map((scan) => Date.parse(scan.startedAt) + Math.max(0, scan.durationMs)));
+    const built = new IngestPayloadBuilder().build(findings, {
+      startedAt: new Date(startedAt).toISOString(),
+      finishedAt: new Date(finishedAt).toISOString(),
+      source: options.source,
+      scope,
+      engines: scans.map((scan) => scan.engine),
+      incompleteEngines,
+      scannerVersion: options.scannerVersion,
+      commit: options.commit,
+      durationsMs: Object.fromEntries(scans.map((scan) => [scan.engine, scan.durationMs])),
+    });
+    return {
+      payload: built.payload,
+      previewId: IngestPayloadBuilder.previewId(built.payload),
+      findings,
+      warnings: [...warnings, ...built.warnings],
+    };
+  }
+
+  /**
+   * SRS transmit (UC-04 steps 8-10): send a previewed payload. A failure throws
+   * UploadFailedError and leaves the stored results untouched (NFR-10).
+   */
+  async transmit(preview: PayloadPreview, client: IngestClient): Promise<IngestReceipt> {
+    return client.send(preview.payload);
+  }
+
+  /** Rewrites the file paths of a sub-folder SAST scan so they are relative to the project root. */
+  private async projectRelative(scan: StoredScanResult, projectDir: string): Promise<StoredScanResult> {
+    let base = resolve(scan.target);
+    try {
+      if ((await stat(base)).isFile()) base = dirname(base);
+    } catch {
+      // The scanned folder is gone; keep the paths, the anonymizer drops what does not fit.
+    }
+    const findings = scan.findings.map((finding) => {
+      if (finding.location.file === undefined) return finding;
+      const path = relative(projectDir, resolve(base, finding.location.file)).split(sep).join("/");
+      const file = path.startsWith("..") ? undefined : path;
+      return new Finding({ ...finding.toJSON(), location: { ...finding.location, file } });
+    });
+    return { ...scan, target: projectDir, findings };
+  }
+
+  /** Correlates the findings of the given scans; reads route handlers only when they can matter. */
+  private async correlateScans(scans: readonly StoredScanResult[], root?: string): Promise<CorrelatedFinding[]> {
+    const findings = scans.flatMap((scan) => scan.findings);
+    const sast = scans.find((scan) => scan.engine === "SAST");
+    const needsRoutes = findings.some((finding) => finding.location.url && finding.location.param);
+    const files = sast ? filesOf(sast) : [];
+    const routes =
+      sast && needsRoutes && files.length > 0 ? await RouteIndex.build(root ?? sast.target, files) : RouteIndex.empty;
+    return this.correlation.correlate(findings, routes);
   }
 
   /** SRS validatePath(path): the path must exist. Returns it as an absolute path. */
@@ -185,4 +317,8 @@ export class ScanPipeline {
       return url.toString();
     });
   }
+}
+
+function filesOf(scan: StoredScanResult): string[] {
+  return scan.findings.flatMap((finding) => (finding.location.file ? [finding.location.file] : []));
 }

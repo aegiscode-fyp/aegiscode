@@ -29,6 +29,8 @@ export interface FindingProps {
   cwe?: string;
   /** The engine's own confidence; the correlation engine turns it into a score. */
   confidence?: Confidence;
+  /** OWASP Top 10 codes from the rule, e.g. ["A03:2021", "A05:2025"]. */
+  owasp?: string[];
 }
 
 /** One vulnerability reported by one engine (SRS class: Finding). Immutable. */
@@ -42,6 +44,7 @@ export class Finding {
   readonly ruleId?: string;
   readonly cwe?: string;
   readonly confidence?: Confidence;
+  readonly owasp?: readonly string[];
 
   constructor(props: FindingProps) {
     this.findingId = props.findingId;
@@ -53,6 +56,7 @@ export class Finding {
     this.ruleId = props.ruleId;
     this.cwe = props.cwe;
     this.confidence = props.confidence;
+    this.owasp = props.owasp ? Object.freeze([...props.owasp]) : undefined;
   }
 
   /**
@@ -83,6 +87,7 @@ export class Finding {
       ruleId: this.ruleId,
       cwe: this.cwe,
       confidence: this.confidence,
+      owasp: this.owasp ? [...this.owasp] : undefined,
     };
   }
 }

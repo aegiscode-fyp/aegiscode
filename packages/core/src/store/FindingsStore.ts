@@ -10,6 +10,8 @@ interface StoredScan {
   startedAt: string;
   durationMs: number;
   findings: FindingProps[];
+  /** Missing in files written before warnings were stored. */
+  warnings?: string[];
 }
 
 interface StoreFile {
@@ -25,6 +27,8 @@ export interface StoredScanResult {
   startedAt: string;
   durationMs: number;
   findings: Finding[];
+  /** The scan's warnings; undefined when unknown (older results file). */
+  warnings?: string[];
 }
 
 export interface FindingsFilter {
@@ -52,6 +56,7 @@ export class FindingsStore {
       startedAt: result.startedAt,
       durationMs: result.durationMs,
       findings: result.findings.map((finding) => finding.toJSON()),
+      warnings: result.warnings,
     };
     await mkdir(dirname(this.filePath), { recursive: true });
     await writeFile(this.filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
@@ -69,6 +74,7 @@ export class FindingsStore {
               startedAt: scan.startedAt,
               durationMs: scan.durationMs,
               findings: scan.findings.map((props) => new Finding(props)),
+              warnings: scan.warnings,
             },
           ]
         : [],

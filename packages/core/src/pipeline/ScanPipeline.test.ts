@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -187,5 +187,100 @@ describe("ScanPipeline.getCorrelatedFindings", () => {
 
   it("returns nothing without a store", async () => {
     expect(await new ScanPipeline([]).getCorrelatedFindings()).toEqual({ engineFindings: 0, findings: [] });
+  });
+});
+
+describe("ScanPipeline.previewPayload", () => {
+  const sqli = (file = "app.js") =>
+    new Finding({
+      findingId: "s1",
+      engine: "SAST",
+      vulnerabilityType: "sql-injection",
+      severity: "high",
+      message: "SQL built from request input",
+      location: { file, line: 1 },
+      ruleId: "aegiscode.javascript.sql-injection.tainted-query",
+      cwe: "CWE-89",
+      owasp: ["A03:2021", "A05:2025"],
+    });
+  const options = (projectDir: string) => ({ projectDir, source: "mcp" as const, scannerVersion: "0.1.0" });
+
+  it("builds the anonymized payload of a whole-project scan", async () => {
+    const dir = await tempDir();
+    await writeFile(join(dir, "app.js"), 'db.query("SELECT " + req.query.q);\n');
+    const pipeline = new ScanPipeline([new FixedEngine("SAST", [sqli()])], new FindingsStore(dir));
+    await pipeline.performStaticScan(dir);
+
+    const preview = await pipeline.previewPayload({ ...options(dir), commit: "c".repeat(40) });
+
+    expect(preview.warnings).toEqual([]);
+    expect(preview.previewId).toMatch(/^[0-9a-f]{16}$/);
+    expect(preview.payload.submissionId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(preview.payload.scan).toMatchObject({
+      source: "mcp",
+      scope: "full",
+      engines: ["SAST"],
+      incompleteEngines: [],
+      scannerVersion: "0.1.0",
+      commit: "c".repeat(40),
+      durationsMs: { SAST: expect.any(Number) },
+    });
+    expect(preview.payload.findings).toEqual([
+      {
+        fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
+        vulnerabilityType: "sql-injection",
+        severity: "high",
+        reportingEngines: ["SAST"],
+        confidenceScore: 0.5,
+        cwe: "CWE-89",
+        location: { file: "app.js", line: 1 },
+        ruleIds: ["aegiscode.javascript.sql-injection.tainted-query"],
+        owasp: ["A03:2021", "A05:2025"],
+      },
+    ]);
+    expect(JSON.stringify(preview.payload)).not.toMatch(/SELECT|req\.query|SQL built/);
+    // Same stored results, same preview and submission id.
+    const again = await pipeline.previewPayload({ ...options(dir), commit: "c".repeat(40) });
+    expect(again.previewId).toBe(preview.previewId);
+    expect(again.payload.submissionId).toBe(preview.payload.submissionId);
+  });
+
+  it("sends a SAST scan of a sub-folder as partial, with project-relative paths", async () => {
+    const dir = await tempDir();
+    await mkdir(join(dir, "src"));
+    const pipeline = new ScanPipeline([new FixedEngine("SAST", [sqli("db.js")])], new FindingsStore(dir));
+    await pipeline.performStaticScan(join(dir, "src"));
+
+    const preview = await pipeline.previewPayload(options(dir));
+
+    expect(preview.payload.scan.scope).toBe("partial");
+    expect(preview.payload.findings[0]!.location).toEqual({ file: "src/db.js", line: 1 });
+    expect(preview.warnings.join(" ")).toMatch(/partial scan/);
+  });
+
+  it("lists an engine whose scan had warnings as incomplete", async () => {
+    const dir = await tempDir();
+    const pipeline = new ScanPipeline([new FakeScanEngine()], new FindingsStore(dir));
+    await pipeline.performStaticScan(dir);
+
+    const preview = await pipeline.previewPayload(options(dir));
+
+    expect(preview.payload.scan.incompleteEngines).toEqual(["SAST"]);
+    expect(JSON.stringify(preview.payload)).not.toContain("could not be fully parsed");
+  });
+
+  it("hashes paths with the project key in strict mode", async () => {
+    const dir = await tempDir();
+    const pipeline = new ScanPipeline([new FixedEngine("SAST", [sqli()])], new FindingsStore(dir));
+    await pipeline.performStaticScan(dir);
+
+    const preview = await pipeline.previewPayload({ ...options(dir), redactPaths: true, hashKey: "k".repeat(32) });
+    expect(preview.payload.findings[0]!.location!.file).toMatch(/^sha256:[0-9a-f]{64}$/);
+  });
+
+  it("asks for a scan when nothing is stored", async () => {
+    const dir = await tempDir();
+    const pipeline = new ScanPipeline([], new FindingsStore(dir));
+    await expect(pipeline.previewPayload(options(dir))).rejects.toThrow(InvalidInputError);
   });
 });
