@@ -26,7 +26,13 @@ const VULNERABILITY_TYPES = [
 const CONFIDENCES = ["low", "medium", "high"];
 
 // Taint sources and sanitizers copied into several rule files; the copies must stay identical.
-const SHARED_ANCHORS = ["x-request-source", "x-koa-source", "x-nest-source", "x-number-sanitizer"];
+const SHARED_ANCHORS = [
+  "x-request-source",
+  "x-untrusted-input-source",
+  "x-koa-source",
+  "x-nest-source",
+  "x-number-sanitizer",
+];
 
 interface Rule {
   id: string;

@@ -1,24 +1,77 @@
 # AegisCode SAST rules: code injection (CWE-95, CWE-94).
 # Top-level x-* keys are shared YAML anchors used by the rules below; Semgrep ignores them.
-# The request-source anchors are identical in every taint rule file: change them everywhere at once.
+# The request-source and untrusted-input-source anchors are identical in every taint rule file:
+# change them everywhere at once.
 
 x-request-source: &request-source
-  patterns:
-    - pattern-inside: function ... ($REQ, ...) {...}
-    - metavariable-regex:
-        metavariable: $REQ
-        regex: (?i)^_?req(uest)?$
-    - pattern-either:
-        - pattern: $REQ.query
-        - pattern: $REQ.body
-        - pattern: $REQ.params
-        - pattern: $REQ.cookies
-        - pattern: $REQ.signedCookies
-        - pattern: $REQ.headers
-        - pattern: $REQ.get(...)
-        - pattern: $REQ.header(...)
-        - pattern: $REQ.originalUrl
-        - pattern: $REQ.url
+  pattern-either:
+    # Handlers whose request parameter is called req / request (Express, Fastify, Hapi, Next.js,
+    # plain http). The fields are listed once and reused below.
+    - patterns:
+        - pattern-inside: function ... ($REQ, ...) {...}
+        - metavariable-regex:
+            metavariable: $REQ
+            regex: (?i)^_?req(uest)?$
+        - pattern-either: &request-fields
+            - pattern: $REQ.query
+            - pattern: $REQ.body
+            - pattern: $REQ.params
+            - pattern: $REQ.cookies
+            - pattern: $REQ.signedCookies
+            - pattern: $REQ.headers
+            - pattern: $REQ.get(...)
+            - pattern: $REQ.header(...)
+            - pattern: $REQ.originalUrl
+            - pattern: $REQ.url
+            - pattern: $REQ.payload
+            - pattern: $REQ.nextUrl
+            - pattern: $REQ.json()
+            - pattern: $REQ.formData()
+            - pattern: $REQ.text()
+    # Route callbacks recognised by their shape, whatever the request parameter is called:
+    # app.get("/path", (r, s) => ...), router.post("/path", auth, function (input, out) {...})
+    - patterns:
+        - pattern-either:
+            - pattern-inside: $APP.$METHOD($PATH, ..., function ($REQ, ...) {...})
+            - pattern-inside: $APP.$METHOD($PATH, ..., ($REQ, ...) => {...})
+        - metavariable-regex:
+            metavariable: $METHOD
+            regex: ^(get|post|put|patch|delete|all|use|options|head)$
+        - pattern-either: *request-fields
+
+# Input that does not come from an HTTP request: command-line arguments, messages from sockets,
+# streams and readline, and serverless (AWS Lambda style) events.
+x-untrusted-input-source: &untrusted-input-source
+  pattern-either:
+    - pattern: process.argv
+    # .on("message" | "data" | "line", (data) => ...) on any emitter (ws, net, streams, readline)
+    - patterns:
+        - pattern-either:
+            - pattern-inside: $EMITTER.on($EVENT, function ($DATA, ...) {...})
+            - pattern-inside: $EMITTER.on($EVENT, ($DATA, ...) => {...})
+        - metavariable-regex:
+            metavariable: $EVENT
+            regex: ^["'`](message|data|line)["'`]$
+        - focus-metavariable: $DATA
+    # Any event on a socket-like object (socket.io custom events such as "chat")
+    - patterns:
+        - pattern-either:
+            - pattern-inside: $EMITTER.on($EVENT, function ($DATA, ...) {...})
+            - pattern-inside: $EMITTER.on($EVENT, ($DATA, ...) => {...})
+        - metavariable-regex:
+            metavariable: $EMITTER
+            regex: (?i)^(socket|ws|client|conn|connection|peer)$
+        - focus-metavariable: $DATA
+    - patterns:
+        - pattern-either:
+            - pattern: $EVENT.body
+            - pattern: $EVENT.queryStringParameters
+            - pattern: $EVENT.multiValueQueryStringParameters
+            - pattern: $EVENT.pathParameters
+            - pattern: $EVENT.headers
+        - metavariable-regex:
+            metavariable: $EVENT
+            regex: ^event$
 
 x-koa-source: &koa-source
   patterns:
@@ -69,7 +122,7 @@ rules:
       aegiscode_severity: critical
       confidence: high
     mode: taint
-    pattern-sources: [*request-source, *koa-source, *nest-source]
+    pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
     pattern-sanitizers: [*number-sanitizer]
     pattern-sinks:
       - patterns:
@@ -98,7 +151,7 @@ rules:
       aegiscode_severity: critical
       confidence: high
     mode: taint
-    pattern-sources: [*request-source, *koa-source, *nest-source]
+    pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
     pattern-sanitizers: [*number-sanitizer]
     pattern-sinks:
       - patterns:
@@ -140,10 +193,147 @@ rules:
       aegiscode_severity: high
       confidence: high
     mode: taint
-    pattern-sources: [*request-source, *koa-source, *nest-source]
+    pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
     pattern-sinks:
       - patterns:
           - pattern-either:
               - pattern: require($MODULE)
               - pattern: import($MODULE)
           - focus-metavariable: $MODULE
+
+  # Generic rules: they look at the dangerous call itself, so they also catch input from places
+  # the taint sources do not know (files, queues, sockets, other services).
+  - id: aegiscode.javascript.code-injection.eval-non-literal
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Code built at run time is executed (eval, new Function, the vm module, or a string passed
+      to setTimeout/setInterval). If any part of it can come from a user, a file or another
+      service, an attacker can run code on the server. Avoid evaluating strings: use
+      JSON.parse() for data and a fixed map of functions for behaviour.
+    metadata:
+      vulnerability_type: code-injection
+      cwe: "CWE-95"
+      owasp: *code-owasp
+      aegiscode_severity: high
+      confidence: medium
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($CODE)
+              - pattern: window.eval($CODE)
+              - pattern: global.eval($CODE)
+              - pattern: globalThis.eval($CODE)
+              - pattern: new Function(..., $CODE)
+              - pattern: Function(..., $CODE)
+              - pattern: vm.runInNewContext($CODE, ...)
+              - pattern: vm.runInThisContext($CODE, ...)
+              - pattern: vm.runInContext($CODE, ...)
+              - pattern: vm.compileFunction($CODE, ...)
+              - pattern: new vm.Script($CODE, ...)
+          - metavariable-pattern:
+              metavariable: $CODE
+              patterns:
+                - pattern-not: '"..."'
+      - patterns:
+          - pattern-either:
+              - pattern: setTimeout("..." + $X, ...)
+              - pattern: setTimeout($X + "...", ...)
+              - pattern: setInterval("..." + $X, ...)
+              - pattern: setInterval($X + "...", ...)
+
+  - id: aegiscode.javascript.code-injection.unsafe-deserialization
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Data is deserialized with a library that can rebuild functions (node-serialize, funcster
+      or cryo). A crafted payload makes it run code on the server (remote code execution).
+      Store data as plain JSON and read it with JSON.parse() instead.
+    metadata:
+      vulnerability_type: code-injection
+      cwe: "CWE-502"
+      owasp: ["A08:2021 - Software and Data Integrity Failures", "A08:2025 - Software or Data Integrity Failures"]
+      aegiscode_severity: critical
+      confidence: high
+    pattern-either:
+      - pattern: require("node-serialize").unserialize(...)
+      - pattern: require("funcster").deepDeserialize(...)
+      - pattern: require("cryo").parse(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $LIB = require("node-serialize");
+                  ...
+              - pattern-inside: |
+                  import $LIB from "node-serialize";
+                  ...
+              - pattern-inside: |
+                  import * as $LIB from "node-serialize";
+                  ...
+          - pattern: $LIB.unserialize(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $LIB = require("funcster");
+                  ...
+              - pattern-inside: |
+                  import $LIB from "funcster";
+                  ...
+          - pattern: $LIB.deepDeserialize(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $LIB = require("cryo");
+                  ...
+              - pattern-inside: |
+                  import $LIB from "cryo";
+                  ...
+          - pattern: $LIB.parse(...)
+
+  - id: aegiscode.javascript.code-injection.template-from-variable
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A template engine compiles a template that is not a fixed string (server-side template
+      injection). If a user can influence the template text, they can run code on the server.
+      Keep templates in files or constants and pass user input only as data.
+    metadata:
+      vulnerability_type: code-injection
+      cwe: "CWE-1336"
+      owasp: *code-owasp
+      aegiscode_severity: high
+      confidence: medium
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: $ENGINE.$FN($TEMPLATE, ...)
+              - metavariable-regex:
+                  metavariable: $ENGINE
+                  regex: ^(ejs|pug|jade|eta|Eta)$
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: ^(render|compile)$
+          - patterns:
+              - pattern: $ENGINE.compile($TEMPLATE, ...)
+              - metavariable-regex:
+                  metavariable: $ENGINE
+                  regex: ^(Handlebars|handlebars|hbs)$
+          - pattern: nunjucks.renderString($TEMPLATE, ...)
+          - pattern: $ENV.renderString($TEMPLATE, ...)
+          - patterns:
+              - pattern: $ENGINE.render($TEMPLATE, ...)
+              - metavariable-regex:
+                  metavariable: $ENGINE
+                  regex: ^(Mustache|mustache)$
+          - patterns:
+              - pattern: $LODASH.template($TEMPLATE, ...)
+              - metavariable-regex:
+                  metavariable: $LODASH
+                  regex: ^(_|lodash|dot|doT)$
+      - metavariable-pattern:
+          metavariable: $TEMPLATE
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not: $FS.readFileSync(...)
+            - pattern-not: readFileSync(...)
+            - pattern-not: await $FS.readFile(...)
