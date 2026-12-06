@@ -148,6 +148,16 @@ Agent:  ▸ scan_dynamic  ▸ get_findings
 **SAST:** 52 rules in 12 vulnerability classes, each rule with its own positive and negative tests.
 
 ```mermaid
+%%{init: {"theme": "base", "pie": {"textPosition": 0.86}, "themeVariables": {
+  "pie1": "#4C9BE8", "pie2": "#E8746A", "pie3": "#6CC17C", "pie4": "#F5D547",
+  "pie5": "#A583E0", "pie6": "#4DC4C4", "pie7": "#E0A030", "pie8": "#F28EC0",
+  "pie9": "#9ACD32", "pie10": "#E2BE86", "pie11": "#8C9EFF", "pie12": "#FF9F5A",
+  "pieOpacity": "1", "pieStrokeColor": "#FFFFFF", "pieStrokeWidth": "2px",
+  "pieOuterStrokeColor": "#8B949E", "pieOuterStrokeWidth": "1px",
+  "pieSectionTextColor": "#1B1F24", "pieSectionTextSize": "13px",
+  "pieTitleTextColor": "#8B949E", "pieTitleTextSize": "20px",
+  "pieLegendTextColor": "#8B949E", "pieLegendTextSize": "15px"
+}}}%%
 pie showData
     title SAST rules per vulnerability class
     "XSS" : 8
