@@ -28,11 +28,11 @@ app.post("/login", async (req, res) => {
 });
 
 app.get("/search", async (req, res) => {
-  // ruleid: aegiscode.javascript.nosql-injection.tainted-where-operator
+  // ruleid: aegiscode.javascript.nosql-injection.tainted-where-operator, aegiscode.javascript.nosql-injection.where-non-literal
   await User.find({ $where: "this.username == '" + req.query.name + "'" });
-  // ruleid: aegiscode.javascript.nosql-injection.tainted-where-operator
+  // ruleid: aegiscode.javascript.nosql-injection.tainted-where-operator, aegiscode.javascript.nosql-injection.where-non-literal
   await User.find().$where(req.query.filter);
-  // ok: aegiscode.javascript.nosql-injection.tainted-where-operator
+  // ok: aegiscode.javascript.nosql-injection.tainted-where-operator, aegiscode.javascript.nosql-injection.where-non-literal
   await User.find({ $where: "this.age > 18" });
 
   // ruleid: aegiscode.javascript.nosql-injection.tainted-regex-query
@@ -44,3 +44,14 @@ app.get("/search", async (req, res) => {
   // ok: aegiscode.javascript.nosql-injection.tainted-regex-query
   await Product.find({ name: { $regex: "^shoe" } });
 });
+
+// Generic rule: $where built from any variable, wherever it came from.
+async function findByExpression(expression) {
+  // ruleid: aegiscode.javascript.nosql-injection.where-non-literal
+  return User.find({ $where: expression });
+}
+async function findAdults() {
+  // ok: aegiscode.javascript.nosql-injection.where-non-literal
+  return User.find({ $where: function () { return this.age > 18; } });
+}
+
