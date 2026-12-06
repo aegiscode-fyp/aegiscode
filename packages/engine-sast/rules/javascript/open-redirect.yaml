@@ -1,24 +1,77 @@
 # AegisCode SAST rules: open redirect (CWE-601).
 # Top-level x-* keys are shared YAML anchors used by the rules below; Semgrep ignores them.
-# The request-source anchors are identical in every taint rule file: change them everywhere at once.
+# The request-source and untrusted-input-source anchors are identical in every taint rule file:
+# change them everywhere at once.
 
 x-request-source: &request-source
-  patterns:
-    - pattern-inside: function ... ($REQ, ...) {...}
-    - metavariable-regex:
-        metavariable: $REQ
-        regex: (?i)^_?req(uest)?$
-    - pattern-either:
-        - pattern: $REQ.query
-        - pattern: $REQ.body
-        - pattern: $REQ.params
-        - pattern: $REQ.cookies
-        - pattern: $REQ.signedCookies
-        - pattern: $REQ.headers
-        - pattern: $REQ.get(...)
-        - pattern: $REQ.header(...)
-        - pattern: $REQ.originalUrl
-        - pattern: $REQ.url
+  pattern-either:
+    # Handlers whose request parameter is called req / request (Express, Fastify, Hapi, Next.js,
+    # plain http). The fields are listed once and reused below.
+    - patterns:
+        - pattern-inside: function ... ($REQ, ...) {...}
+        - metavariable-regex:
+            metavariable: $REQ
+            regex: (?i)^_?req(uest)?$
+        - pattern-either: &request-fields
+            - pattern: $REQ.query
+            - pattern: $REQ.body
+            - pattern: $REQ.params
+            - pattern: $REQ.cookies
+            - pattern: $REQ.signedCookies
+            - pattern: $REQ.headers
+            - pattern: $REQ.get(...)
+            - pattern: $REQ.header(...)
+            - pattern: $REQ.originalUrl
+            - pattern: $REQ.url
+            - pattern: $REQ.payload
+            - pattern: $REQ.nextUrl
+            - pattern: $REQ.json()
+            - pattern: $REQ.formData()
+            - pattern: $REQ.text()
+    # Route callbacks recognised by their shape, whatever the request parameter is called:
+    # app.get("/path", (r, s) => ...), router.post("/path", auth, function (input, out) {...})
+    - patterns:
+        - pattern-either:
+            - pattern-inside: $APP.$METHOD($PATH, ..., function ($REQ, ...) {...})
+            - pattern-inside: $APP.$METHOD($PATH, ..., ($REQ, ...) => {...})
+        - metavariable-regex:
+            metavariable: $METHOD
+            regex: ^(get|post|put|patch|delete|all|use|options|head)$
+        - pattern-either: *request-fields
+
+# Input that does not come from an HTTP request: command-line arguments, messages from sockets,
+# streams and readline, and serverless (AWS Lambda style) events.
+x-untrusted-input-source: &untrusted-input-source
+  pattern-either:
+    - pattern: process.argv
+    # .on("message" | "data" | "line", (data) => ...) on any emitter (ws, net, streams, readline)
+    - patterns:
+        - pattern-either:
+            - pattern-inside: $EMITTER.on($EVENT, function ($DATA, ...) {...})
+            - pattern-inside: $EMITTER.on($EVENT, ($DATA, ...) => {...})
+        - metavariable-regex:
+            metavariable: $EVENT
+            regex: ^["'`](message|data|line)["'`]$
+        - focus-metavariable: $DATA
+    # Any event on a socket-like object (socket.io custom events such as "chat")
+    - patterns:
+        - pattern-either:
+            - pattern-inside: $EMITTER.on($EVENT, function ($DATA, ...) {...})
+            - pattern-inside: $EMITTER.on($EVENT, ($DATA, ...) => {...})
+        - metavariable-regex:
+            metavariable: $EMITTER
+            regex: (?i)^(socket|ws|client|conn|connection|peer)$
+        - focus-metavariable: $DATA
+    - patterns:
+        - pattern-either:
+            - pattern: $EVENT.body
+            - pattern: $EVENT.queryStringParameters
+            - pattern: $EVENT.multiValueQueryStringParameters
+            - pattern: $EVENT.pathParameters
+            - pattern: $EVENT.headers
+        - metavariable-regex:
+            metavariable: $EVENT
+            regex: ^event$
 
 x-koa-source: &koa-source
   patterns:
@@ -68,7 +121,7 @@ rules:
       aegiscode_severity: medium
       confidence: high
     mode: taint
-    pattern-sources: [*request-source, *koa-source, *nest-source]
+    pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
     pattern-sanitizers: [*number-sanitizer]
     pattern-sinks:
       - patterns:
