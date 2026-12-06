@@ -25,6 +25,10 @@
     "url": "git+https://github.com/aegiscode-fyp/aegiscode.git",
     "directory": "packages/mcp-server"
   },
+  "homepage": "https://github.com/aegiscode-fyp/aegiscode/tree/main/packages/mcp-server#readme",
+  "bugs": {
+    "url": "https://github.com/aegiscode-fyp/aegiscode/issues"
+  },
   "publishConfig": {
     "access": "public"
   },
