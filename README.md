@@ -21,7 +21,7 @@ and only when you approve it.
 [![Tests](https://img.shields.io/badge/tests-232%20passing-success)](#-development)
 [![Zero upload](https://img.shields.io/badge/source%20code%20uploaded-never-critical)](#-zero-upload-by-design)
 
-[**Quick start**](#-quick-start) · [**Tools**](#-mcp-tools) · [**Architecture**](#-architecture) · [**Zero upload**](#-zero-upload-by-design) · [**Roadmap**](#-roadmap) · [**Dashboard repo**](https://github.com/aegiscode-fyp/aegiscode-platform)
+[**Quick start**](#-quick-start) · [**Install in your project**](#-add-it-to-your-project-team-setup) · [**Tools**](#-mcp-tools) · [**Architecture**](#-architecture) · [**Zero upload**](#-zero-upload-by-design) · [**Roadmap**](#-roadmap) · [**Dashboard repo**](https://github.com/aegiscode-fyp/aegiscode-platform)
 
 </div>
 
@@ -124,6 +124,161 @@ Agent:  ▸ scan_dynamic  ▸ get_findings
         - [critical] sql-injection at target-app.mjs:58, http://localhost:3100/products (parameter "search")
           [SAST+DAST, confidence 0.88]
 ```
+
+---
+
+## 📦 Install in depth
+
+There are two ways to use the package. Pick the one that fits.
+
+| | ⚡ Try it on your machine | 👥 Add it to your project (team setup) |
+|---|---|---|
+| How | `claude mcp add ... npx -y <url>` | `npm install --save-dev <url>` + a committed `.mcp.json` |
+| Setup | Every developer runs the command once | Once per repo; teammates just run `npm install` |
+| Version | Can differ between machines | Pinned in `package.json`, the same for everyone |
+| Config | Stored on each machine | `.mcp.json` lives in git |
+| Best for | A quick try, personal use | Team projects, demos, CI |
+
+### ⚡ What the install command does
+
+```bash
+claude mcp add aegiscode -- npx -y https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.1.0/aegiscode-mcp-server-0.1.0.tgz
+```
+
+```text
+claude mcp add aegiscode -- npx -y https://github.com/.../aegiscode-mcp-server-0.1.0.tgz
+└────┬───────┘ └───┬───┘ └┬┘ └┬┘ └┬┘ └──────────────────────┬─────────────────────────┘
+     1             2      3   4   5                         6
+```
+
+| # | Part | Meaning |
+|---|---|---|
+| 1 | `claude mcp add` | Claude Code command: register a new MCP server |
+| 2 | `aegiscode` | The server's name in Claude Code. Tools appear as `mcp__aegiscode__scan_static` and so on; remove it with `claude mcp remove aegiscode` |
+| 3 | `--` | Everything after it is the command that starts the server, not an option for Claude |
+| 4 | `npx` | Downloads a package and runs it, without a permanent install |
+| 5 | `-y` | Answers "yes" to npx's install prompt, because Claude Code starts the server in the background where nobody can answer |
+| 6 | `https://...tgz` | Where the package comes from: the file on the GitHub release instead of the npm registry |
+
+<details>
+<summary><b>What happens step by step</b></summary>
+
+1. **When you run the command:** Claude Code only saves the setting (name `aegiscode`, command `npx -y <url>`). Nothing is downloaded or started yet.
+2. **When Claude Code starts:** it runs `npx -y <url>`. npx downloads the `.tgz` the first time (later from its cache) together with its two dependencies (MCP SDK and zod), and starts the `aegiscode-mcp` program. Claude Code talks to it over **stdio** and receives the list of six tools.
+3. **When you ask "scan this project":** Claude calls `scan_static`. The scan runs **on your machine**; only the structured result goes back to the agent.
+
+</details>
+
+<details>
+<summary><b>Useful options</b></summary>
+
+Make it available in **every** project, not only the folder you ran the command in:
+
+```bash
+claude mcp add --scope user aegiscode -- npx -y https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.1.0/aegiscode-mcp-server-0.1.0.tgz
+```
+
+Pass dashboard settings with `-e`, **before** the `--`:
+
+```bash
+claude mcp add aegiscode -e AEGISCODE_URL=https://dashboard.example.com -e AEGISCODE_API_KEY=aegis_... -- npx -y https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.1.0/aegiscode-mcp-server-0.1.0.tgz
+```
+
+Check that it is connected:
+
+```bash
+claude mcp list
+```
+
+Once the npm package is published, the URL can be replaced by its name: `npx -y @aegiscode/mcp-server`.
+
+</details>
+
+### 👥 Add it to your project (team setup)
+
+**1. Install the package as a dev dependency** in your project folder:
+
+```bash
+npm install --save-dev https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.1.0/aegiscode-mcp-server-0.1.0.tgz
+```
+
+`package.json` now lists `@aegiscode/mcp-server`, and the command `node_modules/.bin/aegiscode-mcp` exists. It is a
+development tool, so it does not become part of your app's production code.
+
+**2. Register it for the project.** For Claude Code:
+
+```bash
+claude mcp add --scope project aegiscode -- npx aegiscode-mcp
+```
+
+This time there is no `-y` and no URL: `npx aegiscode-mcp` runs the copy installed in `node_modules`, and downloads
+nothing. The command writes **`.mcp.json`** to the project root:
+
+```json
+{
+  "mcpServers": {
+    "aegiscode": {
+      "command": "npx",
+      "args": ["aegiscode-mcp"]
+    }
+  }
+}
+```
+
+**Commit `.mcp.json`.** Anyone who clones the repo and runs `npm install` gets the server; Claude Code asks them
+once to approve it. For **Cursor**, put the same JSON in `.cursor/mcp.json`.
+
+**3. Keep scan results out of git.** Add this to `.gitignore`:
+
+```gitignore
+.aegiscode/
+```
+
+**4. Optional: dashboard upload without committing secrets.** Never write the API key into `.mcp.json`. Claude Code
+expands `${...}` from each developer's environment, and CI can fill it from a secret:
+
+```json
+{
+  "mcpServers": {
+    "aegiscode": {
+      "command": "npx",
+      "args": ["aegiscode-mcp"],
+      "env": {
+        "AEGISCODE_URL": "${AEGISCODE_URL}",
+        "AEGISCODE_API_KEY": "${AEGISCODE_API_KEY}",
+        "AEGISCODE_PATH_KEY": "${AEGISCODE_PATH_KEY}"
+      }
+    }
+  }
+}
+```
+
+Your project then looks like this:
+
+```text
+my-app/
+├── .mcp.json          ← commit (Claude Code)
+├── .cursor/mcp.json   ← commit (Cursor, optional)
+├── .gitignore         ← contains .aegiscode/
+├── package.json       ← devDependencies: @aegiscode/mcp-server
+└── src/ ...
+```
+
+**Updating:** install the new release's URL the same way, e.g. `npm install --save-dev <url of v0.2.0>`.
+
+> [!IMPORTANT]
+> The package provides a **command** (`aegiscode-mcp`) for MCP clients, not a library: there is nothing to
+> `import` from `@aegiscode/mcp-server` in your code. Programmatic and CI use will come with the `@aegiscode/cli`
+> package.
+
+### ✅ Requirements
+
+| Needed for | Requirement |
+|---|---|
+| Everything | Node.js 22 or newer |
+| `scan_static` | Docker running, **or** [Semgrep](https://semgrep.dev) installed locally |
+| `scan_dynamic` | Docker running. The first scan downloads the OWASP ZAP image (about 2.3 GB); to work offline later, pull it once while online: `docker pull ghcr.io/zaproxy/zaproxy:2.17.1` |
+| Long dynamic scans | Raise your agent's MCP tool timeout, e.g. `MCP_TOOL_TIMEOUT=600000` for Claude Code |
 
 ---
 
