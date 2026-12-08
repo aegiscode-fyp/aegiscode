@@ -89,3 +89,15 @@ function reviewsFor(id) {
   // ok: aegiscode.javascript.nosql-injection.where-non-literal
   return db.reviews.find({ $where: "this.product == " + productId });
 }
+
+// Filter used inside a helper.
+async function findAccount(filter) {
+  return User.findOne(filter);
+}
+app.post("/accounts/find", async (req, res) => {
+  // ruleid: aegiscode.javascript.nosql-injection.tainted-query-filter
+  const a = await findAccount(req.body);
+  // ok: aegiscode.javascript.nosql-injection.tainted-query-filter
+  const b = await findAccount({ username: "admin" });
+  res.json({ a, b });
+});

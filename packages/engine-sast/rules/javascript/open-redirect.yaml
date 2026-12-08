@@ -223,6 +223,80 @@ rules:
                   ...
           - pattern: $X
     pattern-sinks:
+      # Request data passed to a helper function in this file that uses its parameter in a
+      # redirect sink. Reported at the call, where the request data goes in.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... $HRES.redirect($PARAM); ... }
+                  ...
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... $HRES.redirect($PARAM || $HDEFAULT); ... }
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... $HRES.redirect($PARAM); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... $HRES.redirect($PARAM || $HDEFAULT); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... $HRES.redirect($PARAM); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... $HRES.redirect($PARAM || $HDEFAULT); ... };
+                  ...
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HRES.redirect($PARAM); ... }
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HRES.redirect($PARAM || $HDEFAULT); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HRES.redirect($PARAM); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HRES.redirect($PARAM || $HDEFAULT); ... }
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... $HRES.redirect($HSTATUS, $PARAM); ... }
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... $HRES.redirect($HSTATUS, $PARAM); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... $HRES.redirect($HSTATUS, $PARAM); ... };
+                  ...
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HRES.redirect($HSTATUS, $PARAM); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HRES.redirect($HSTATUS, $PARAM); ... }
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... $HRES.location($PARAM); ... }
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... $HRES.location($PARAM); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... $HRES.location($PARAM); ... };
+                  ...
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HRES.location($PARAM); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HRES.location($PARAM); ... }
+          - pattern: $HELPER(..., $ARG, ...)
+          - focus-metavariable: $ARG
       - patterns:
           - pattern-either:
               - pattern: $RES.redirect($URL)

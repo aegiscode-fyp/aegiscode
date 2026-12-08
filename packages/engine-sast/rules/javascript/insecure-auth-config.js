@@ -12,7 +12,7 @@ const app = express();
 function verifyToken(token) {
   // ruleid: aegiscode.javascript.insecure-auth-config.jwt-insecure-options
   jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256", "none"] });
-  // ruleid: aegiscode.javascript.insecure-auth-config.jwt-insecure-options
+  // ruleid: aegiscode.javascript.insecure-auth-config.jwt-insecure-options, aegiscode.javascript.insecure-auth-config.jwt-verify-without-algorithms
   jwt.verify(token, process.env.JWT_SECRET, { ignoreExpiration: true });
   // ok: aegiscode.javascript.insecure-auth-config.jwt-insecure-options
   return jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
@@ -75,3 +75,14 @@ app.use(session({ secret: process.env.SESSION_SECRET, cookie: { secure: process.
 const cookieOptions = { secure: true };
 // ok: aegiscode.javascript.insecure-auth-config.session-cookie-not-secure
 app.use(session({ secret: process.env.SESSION_SECRET, cookie: cookieOptions }));
+
+// jwt.verify() without an algorithms list.
+function checkToken(token, publicKey, done) {
+  // ruleid: aegiscode.javascript.insecure-auth-config.jwt-verify-without-algorithms
+  const claims = jwt.verify(token, publicKey);
+  // ruleid: aegiscode.javascript.insecure-auth-config.jwt-verify-without-algorithms
+  jwt.verify(token, publicKey, (err, decoded) => done(err, decoded));
+  // ok: aegiscode.javascript.insecure-auth-config.jwt-verify-without-algorithms
+  jwt.verify(token, publicKey, { algorithms: ["RS256"] });
+  return claims;
+}

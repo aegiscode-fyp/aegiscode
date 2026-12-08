@@ -67,6 +67,9 @@ const mongoUrl = "mongodb://admin:Pr0dDbPa55@db.internal:27017/shop";
 const localMongo = "mongodb://localhost:27017/shop";
 // ok: aegiscode.javascript.hardcoded-secret.connection-string-password
 const pgUrl = `postgres://app:${process.env.PG_PASSWORD}@db:5432/app`;
+// A one-letter placeholder password in sample code.
+// ok: aegiscode.javascript.hardcoded-secret.connection-string-password
+const sampleUrl = "postgres://u:p@localhost/db";
 
 // ruleid: aegiscode.javascript.hardcoded-secret.aws-access-key
 const awsKeyId = "AKIA%%AEGISCODEFAKE001";

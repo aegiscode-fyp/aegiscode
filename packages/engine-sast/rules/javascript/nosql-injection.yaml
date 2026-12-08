@@ -209,6 +209,49 @@ rules:
               regex: ^(string|number|boolean)$
           - pattern: $X
     pattern-sinks:
+      # Request data passed to a helper function in this file that uses its parameter in a
+      # MongoDB filter sink. Reported at the call, where the request data goes in.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... $HMODEL.$HFIND($PARAM, ...); ... }
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... $HMODEL.$HFIND($PARAM, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... $HMODEL.$HFIND($PARAM, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HMODEL.$HFIND($PARAM, ...); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HMODEL.$HFIND($PARAM, ...); ... }
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... $HMODEL.$HFIND({..., $HKEY: $PARAM, ...}, ...); ... }
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... $HMODEL.$HFIND({..., $HKEY: $PARAM, ...}, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... $HMODEL.$HFIND({..., $HKEY: $PARAM, ...}, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HMODEL.$HFIND({..., $HKEY: $PARAM, ...}, ...); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HMODEL.$HFIND({..., $HKEY: $PARAM, ...}, ...); ... }
+          - pattern: $HELPER(..., $ARG, ...)
+          - focus-metavariable: $ARG
+          - metavariable-regex:
+              metavariable: $HFIND
+              regex: ^(find|findOne|findOneAndUpdate|findOneAndDelete|updateOne|updateMany|deleteOne|deleteMany|countDocuments)$
       - patterns:
           - pattern: $MODEL.$METHOD($FILTER, ...)
           # Sequelize (SQL) takes { where / include: ... }; since v5 it ignores "$ne"-style string operators.

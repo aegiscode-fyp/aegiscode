@@ -195,6 +195,35 @@ rules:
     pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
     pattern-sanitizers: [*number-sanitizer, *filename-sanitizer, *allowlist-sanitizer, *containment-sanitizer]
     pattern-sinks:
+      # Request data passed to a helper function in this file that uses its parameter in a
+      # file system sink. Reported at the call, where the request data goes in.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... $HFS.$HMETHOD(<... $PARAM ...>, ...); ... }
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... $HFS.$HMETHOD(<... $PARAM ...>, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... $HFS.$HMETHOD(<... $PARAM ...>, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HFS.$HMETHOD(<... $PARAM ...>, ...); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HFS.$HMETHOD(<... $PARAM ...>, ...); ... }
+          - pattern: $HELPER(..., $ARG, ...)
+          - focus-metavariable: $ARG
+          - metavariable-regex:
+              metavariable: $HFS
+              regex: (?i)^(.*\.)?(fs|fsp|fse|fsextra|fspromises|promises)$
+          - metavariable-regex:
+              metavariable: $HMETHOD
+              regex: ^(readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|createReadStream|createWriteStream|unlink|unlinkSync|rm|rmSync)$
       - patterns:
           - pattern: $FS.$METHOD($FILE, ...)
           - metavariable-regex:

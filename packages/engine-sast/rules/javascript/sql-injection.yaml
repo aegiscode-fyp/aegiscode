@@ -156,6 +156,32 @@ rules:
     pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
     pattern-sanitizers: [*number-sanitizer, *sql-escape-sanitizer, *allowlist-sanitizer]
     pattern-sinks:
+      # Request data passed to a helper function in this file that uses its parameter in a
+      # SQL query sink. Reported at the call, where the request data goes in.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... $HDB.$HQUERY(<... $PARAM ...>, ...); ... }
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... $HDB.$HQUERY(<... $PARAM ...>, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... $HDB.$HQUERY(<... $PARAM ...>, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HDB.$HQUERY(<... $PARAM ...>, ...); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HDB.$HQUERY(<... $PARAM ...>, ...); ... }
+          - pattern: $HELPER(..., $ARG, ...)
+          - focus-metavariable: $ARG
+          - metavariable-regex:
+              metavariable: $HQUERY
+              regex: ^(query|execute|raw|run|all|exec)$
       - patterns:
           - pattern-either:
               - pattern: $DB.$METHOD($QUERY, ...)
