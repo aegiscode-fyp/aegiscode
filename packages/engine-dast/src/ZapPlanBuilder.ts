@@ -23,6 +23,24 @@ export interface ZapPlanOptions {
 
 export const REPORT_FILE = "zap-report";
 
+/** Characters RFC 3986 allows in a path, query or fragment, plus "%" for existing escapes. */
+const NOT_URI_CHAR = /[^A-Za-z0-9\-._~!$&'()*+,;=:@/?%]/gu;
+
+/**
+ * Rewrites a URL so ZAP's strict (RFC 3986) parser accepts it. WHATWG URLs, which Node uses,
+ * keep characters such as { } | ^ [ ] unencoded in the query, and ZAP stops the whole plan when
+ * a requestor URL contains one. This percent-encodes them, and any "%" that does not start an
+ * escape. Throws when the text is not a URL at all.
+ */
+export function toZapUri(url: string): string {
+  const parsed = new URL(url);
+  const { pathname, search, hash } = parsed;
+  const prefix = parsed.href.slice(0, parsed.href.length - pathname.length - search.length - hash.length);
+  const encode = (part: string) =>
+    part.replace(/%(?![0-9A-Fa-f]{2})/g, "%25").replace(NOT_URI_CHAR, (char) => encodeURIComponent(char));
+  return prefix + encode(pathname) + encode(search) + (hash ? `#${encode(hash.slice(1))}` : "");
+}
+
 function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

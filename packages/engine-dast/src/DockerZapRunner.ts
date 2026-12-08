@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DependencyError, ProcessRunner, ScanFailedError } from "@aegiscode/core";
-import { REPORT_FILE, ZapPlanBuilder } from "./ZapPlanBuilder.js";
+import { REPORT_FILE, toZapUri, ZapPlanBuilder } from "./ZapPlanBuilder.js";
 
 /** Pinned ZAP image, so every scan uses the same scan rules. */
 export const ZAP_IMAGE = "ghcr.io/zaproxy/zaproxy:2.17.1";
@@ -55,8 +55,19 @@ export class DockerZapRunner {
 
   async run(targetUrl: string, seedUrls: readonly string[]): Promise<ZapRunResult> {
     const hostNetwork = this.platform === "linux";
-    const toContainer = (url: string) => (hostNetwork ? url : this.viaDockerHost(url));
+    const toContainer = (url: string) => toZapUri(hostNetwork ? url : this.viaDockerHost(url));
     const containerTarget = toContainer(targetUrl);
+    // One unusable seed must not stop the scan: ZAP fails the whole plan on an invalid
+    // requestor URL, so such a seed is skipped with a warning instead.
+    const seeds: string[] = [];
+    const skipped: string[] = [];
+    for (const url of seedUrls) {
+      try {
+        seeds.push(toContainer(url));
+      } catch {
+        skipped.push(`Skipped seed URL ${JSON.stringify(url)}: it is not a valid URL.`);
+      }
+    }
 
     const workDir = await mkdtemp(join(tmpdir(), "aegiscode-zap-"));
     try {
@@ -64,7 +75,7 @@ export class DockerZapRunner {
       await chmod(workDir, 0o777);
       const plan = this.planBuilder.build({
         targetUrl: containerTarget,
-        seedUrls: seedUrls.map(toContainer),
+        seedUrls: seeds,
         workDir: CONTAINER_WORK_DIR,
         ...ZAP_LIMITS,
       });
@@ -98,7 +109,11 @@ export class DockerZapRunner {
         const tail = `${result.stdout}\n${result.stderr}`.trim().split("\n").slice(-5).join(" | ");
         throw new ScanFailedError(`ZAP exited with code ${result.exitCode} without writing a report: ${tail}`);
       }
-      return { report, scannedOrigin: new URL(containerTarget).origin, warnings: this.planWarnings(result.stdout) };
+      return {
+        report,
+        scannedOrigin: new URL(containerTarget).origin,
+        warnings: [...skipped, ...this.planWarnings(result.stdout)],
+      };
     } finally {
       await rm(workDir, { recursive: true, force: true });
     }
