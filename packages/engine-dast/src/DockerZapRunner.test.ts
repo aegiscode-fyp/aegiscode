@@ -94,4 +94,24 @@ describe("DockerZapRunner", () => {
     );
     expect(docker.calls.at(-1)?.args.slice(0, 2)).toEqual(["rm", "-f"]);
   });
+
+  it("encodes seed URLs that ZAP would reject", async () => {
+    const docker = new FakeDocker({ report: '{"site":[]}' });
+    await new DockerZapRunner(docker, undefined, "linux").run("http://localhost:3100/", [
+      'http://localhost:3100/items?filter={"a":1}',
+    ]);
+    expect(docker.plan).toContain('"http://localhost:3100/items?filter=%7B%22a%22:1%7D"');
+  });
+
+  it("skips a seed that is not a URL with a warning instead of failing the scan", async () => {
+    const docker = new FakeDocker({ report: '{"site":[]}' });
+    const result = await new DockerZapRunner(docker, undefined, "linux").run("http://localhost:3100/", [
+      "http://localhost:3100/ok",
+      "::not a url::",
+    ]);
+    expect(docker.plan).toContain('"http://localhost:3100/ok"');
+    expect(docker.plan).not.toContain("not a url");
+    expect(result.warnings).toEqual(['Skipped seed URL "::not a url::": it is not a valid URL.']);
+  });
 });
+
