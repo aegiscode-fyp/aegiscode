@@ -126,3 +126,14 @@ app.get("/products-sorted", (req, res) => {
   db.query("SELECT * FROM products ORDER BY " + req.query.sort);
   res.end();
 });
+
+// A where clause built from JSON the client sent.
+const Product = sequelize.define("Product", {});
+app.get("/products-filtered", async (req, res) => {
+  const filter = JSON.parse(String(req.query.filter || "{}"));
+  // ruleid: aegiscode.javascript.sql-injection.sequelize-where-from-json
+  const rows = await Product.findAll({ where: { meta: filter } });
+  // ok: aegiscode.javascript.sql-injection.sequelize-where-from-json
+  const named = await Product.findAll({ where: { name: String(req.query.name) } });
+  res.json({ rows, named });
+});

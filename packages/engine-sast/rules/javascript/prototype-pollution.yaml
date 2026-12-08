@@ -279,3 +279,29 @@ rules:
               metavariable: $FUNC
               regex: ^(set|setWith|setValue|dset|setPath|setProperty)$
           - focus-metavariable: $PATH
+
+  - id: aegiscode.javascript.prototype-pollution.argv-parser-on-request
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Request data is parsed with a command-line argument parser (minimist, mri,
+      yargs-parser). These parsers turn "--a.b=c" into nested objects, so "--__proto__.x=y"
+      can write to Object.prototype (minimist before 1.2.6, CVE-2021-44906). Read the request's
+      own fields instead, or copy only known keys into an object made with Object.create(null).
+    metadata:
+      vulnerability_type: prototype-pollution
+      cwe: "CWE-1321"
+      owasp: *pp-owasp
+      aegiscode_severity: medium
+      confidence: medium
+    mode: taint
+    # process.argv is not a source here: parsing the real command line is what these parsers
+    # are for.
+    pattern-sources: [*request-source, *koa-source, *nest-source]
+    pattern-sinks:
+      - patterns:
+          - pattern: $PARSE($ARGS, ...)
+          - metavariable-regex:
+              metavariable: $PARSE
+              regex: ^(minimist|mri|yargsParser|yargs_parser|parseArgv)$
+          - focus-metavariable: $ARGS

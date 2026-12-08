@@ -82,3 +82,24 @@ app.get("/keys/:file", ({ params }, res) => {
   // ruleid: aegiscode.javascript.path-traversal.tainted-send-file
   res.sendFile(path.resolve("keys/", params.other));
 });
+
+// Archive entries written by their own names after concatenation.
+async function extractAll(directory) {
+  for (const entry of directory.files) {
+    const fileName = entry.path;
+    const absolutePath = path.resolve("uploads/" + fileName);
+    if (absolutePath.includes(path.resolve("."))) {
+      // ruleid: aegiscode.javascript.path-traversal.zip-entry-written
+      fs.createWriteStream("uploads/" + fileName);
+    }
+  }
+}
+async function extractChecked(directory) {
+  const out = path.resolve("uploads");
+  for (const entry of directory.files) {
+    const target = path.resolve(out, entry.path);
+    if (!target.startsWith(out + path.sep)) continue;
+    // ok: aegiscode.javascript.path-traversal.zip-entry-written
+    fs.createWriteStream(target);
+  }
+}

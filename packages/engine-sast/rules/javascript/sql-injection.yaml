@@ -335,3 +335,33 @@ rules:
       - pattern-not: $P.$queryRawUnsafe("...", ...)
       - pattern-not: $P.$executeRawUnsafe("...", ...)
       - pattern-not: Prisma.raw("...")
+
+  - id: aegiscode.javascript.sql-injection.sequelize-where-from-json
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A JSON object parsed from the request is used inside a Sequelize where clause. Its
+      keys and nested values become query structure: old Sequelize versions put such keys
+      into the generated SQL (CVE-2023-22578, CVE-2023-22579), and any version lets the
+      client choose which columns and conditions are checked. Build the where clause from
+      known fields with checked types.
+    metadata:
+      vulnerability_type: sql-injection
+      cwe: "CWE-89"
+      owasp: ["A03:2021 - Injection", "A05:2025 - Injection"]
+      aegiscode_severity: high
+      confidence: medium
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-inside: |
+                  $PARSED = JSON.parse(<... $REQ.$PART ...>);
+                  ...
+              - pattern: '$MODEL.$METHOD({..., where: <... $PARSED ...>, ...}, ...)'
+          - pattern: '$MODEL.$METHOD({..., where: <... JSON.parse(<... $REQ.$PART ...>) ...>, ...}, ...)'
+      - metavariable-regex:
+          metavariable: $REQ
+          regex: (?i)^_?req(uest)?$
+      - metavariable-regex:
+          metavariable: $PART
+          regex: ^(query|body|params|cookies|headers)$

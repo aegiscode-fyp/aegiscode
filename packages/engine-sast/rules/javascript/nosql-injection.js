@@ -73,3 +73,19 @@ app.post("/login-checked", async (req, res) => {
   const other = await User.findOne({ username: req.body.other });
   res.json({ user, same, product, answer, other });
 });
+
+// Legacy update(filter, { $set }) with a filter from the request.
+app.put("/reviews", async (req, res) => {
+  // ruleid: aegiscode.javascript.nosql-injection.tainted-query-filter
+  await db.reviews.update({ _id: req.body.id }, { $set: { message: req.body.message } }, { multi: true });
+  // ok: aegiscode.javascript.nosql-injection.tainted-query-filter
+  await Product.update({ title: req.body.title }, { where: { id: 1 } });
+  // ok: aegiscode.javascript.nosql-injection.tainted-query-filter
+  await db.orders.update({ _id: req.params.id }, { $set: { delivered: true } });
+  res.end();
+});
+function reviewsFor(id) {
+  const productId = Number(id);
+  // ok: aegiscode.javascript.nosql-injection.where-non-literal
+  return db.reviews.find({ $where: "this.product == " + productId });
+}

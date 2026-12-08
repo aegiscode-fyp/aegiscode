@@ -183,3 +183,41 @@ rules:
       - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
       - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = 0
       - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0"
+
+  - id: aegiscode.javascript.weak-crypto.low-kdf-work-factor
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A password hash uses a very low work factor: PBKDF2 with fewer than 100,000
+      iterations, or bcrypt with fewer than 10 rounds. Leaked hashes can then be guessed
+      quickly. The OWASP Password Storage Cheat Sheet recommends 600,000 PBKDF2-HMAC-SHA256
+      iterations, bcrypt cost 10 or more, or Argon2id / scrypt.
+    metadata:
+      vulnerability_type: weak-crypto
+      cwe: "CWE-916"
+      owasp: ["A02:2021 - Cryptographic Failures", "A04:2025 - Cryptographic Failures"]
+      aegiscode_severity: medium
+      confidence: high
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: '$LIB.PBKDF2($PASSWORD, $SALT, {..., iterations: $N, ...})'
+              - pattern: $CRYPTO.pbkdf2Sync($PASSWORD, $SALT, $N, ...)
+              - pattern: $CRYPTO.pbkdf2($PASSWORD, $SALT, $N, ...)
+              - pattern: pbkdf2Sync($PASSWORD, $SALT, $N, ...)
+              - pattern: pbkdf2($PASSWORD, $SALT, $N, ...)
+          - metavariable-comparison:
+              metavariable: $N
+              comparison: $N < 100000
+      - patterns:
+          - pattern-either:
+              - pattern: $BCRYPT.hash($PASSWORD, $N, ...)
+              - pattern: $BCRYPT.hashSync($PASSWORD, $N, ...)
+              - pattern: $BCRYPT.genSalt($N, ...)
+              - pattern: $BCRYPT.genSaltSync($N, ...)
+          - metavariable-regex:
+              metavariable: $BCRYPT
+              regex: ^(bcrypt|bcryptjs)$
+          - metavariable-comparison:
+              metavariable: $N
+              comparison: $N < 10

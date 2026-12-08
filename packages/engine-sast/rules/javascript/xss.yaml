@@ -146,6 +146,20 @@ rules:
               - pattern: $RES.write($BODY, ...)
               - pattern: $RES.end($BODY, ...)
           - pattern-not: '$RES.send({...})'
+          # A response whose content type was set to JSON, plain text, CSV or an event stream
+          # is not parsed as HTML by the browser.
+          - pattern-not-inside: |
+              $RES.setHeader("=~/(?i)^content-type$/", "=~/(?i)(json|event-stream|text\/plain|text\/csv)/");
+              ...
+          - pattern-not-inside: |
+              $RES.set("=~/(?i)^content-type$/", "=~/(?i)(json|event-stream|text\/plain|text\/csv)/");
+              ...
+          - pattern-not-inside: |
+              $RES.type("=~/(?i)^(json|text|txt|csv|application\/json|text\/plain|text\/csv)$/");
+              ...
+          - pattern-not-inside: |
+              $RES.writeHead($STATUS, {..., "=~/(?i)^content-type$/": "=~/(?i)(json|event-stream|text\/plain|text\/csv)/", ...});
+              ...
           - metavariable-regex:
               metavariable: $RES
               regex: (?i)^_?res(ponse)?$
@@ -329,3 +343,29 @@ rules:
                 - pattern-not-regex: ^\d+$
       # `<script ...>${value}`
       - pattern-regex: (?i)`[^`]*<script\b[^<`]*>[^<`]*\$\{
+
+  - id: aegiscode.javascript.xss.angular-bypass-security-trust
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      Angular's DomSanitizer.bypassSecurityTrust...() is called with a non-constant value,
+      which turns off Angular's built-in XSS protection for it. If the value holds user
+      data (a search term, a stored comment, an e-mail address), its HTML or script runs in
+      the page. Bind the value as text ({{ value }}), or sanitise it with
+      DomSanitizer.sanitize(SecurityContext.HTML, value) instead of bypassing.
+    metadata:
+      vulnerability_type: xss
+      cwe: "CWE-79"
+      owasp: ["A03:2021 - Injection", "A05:2025 - Injection"]
+      aegiscode_severity: medium
+      confidence: medium
+    patterns:
+      - pattern: $SANITIZER.$BYPASS($VALUE)
+      - metavariable-regex:
+          metavariable: $BYPASS
+          regex: ^bypassSecurityTrust(Html|Script|Style|Url|ResourceUrl)$
+      - metavariable-pattern:
+          metavariable: $VALUE
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not: $SANITIZER.sanitize(...)
