@@ -71,3 +71,24 @@ app.get("/destructured", async ({ query }, res) => {
   await fetch(query.url);
   res.end();
 });
+
+// Request data passed to a helper that makes the request.
+async function proxyFetch(url) {
+  return fetch(url, { signal: AbortSignal.timeout(3000) });
+}
+app.post("/preview", async (req, res) => {
+  // ruleid: aegiscode.javascript.ssrf.tainted-request-url
+  const r = await proxyFetch(req.body.url);
+  // ok: aegiscode.javascript.ssrf.tainted-request-url
+  const s = await proxyFetch("https://status.example.com/health");
+  res.json({ a: r.status, b: s.status });
+});
+app.get("/avatar", (req, res) => {
+  // A helper declared further down (function hoisting).
+  // ruleid: aegiscode.javascript.ssrf.tainted-request-url
+  loadAvatar(req.query.src);
+  res.end();
+});
+function loadAvatar(src) {
+  return axios.get(src);
+}

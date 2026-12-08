@@ -8,6 +8,10 @@ export const TARGETED_RULES = [
   { id: 40014, vulnerabilityType: "xss" }, // persistent
   { id: 40026, vulnerabilityType: "xss" }, // DOM-based, run in the headless Firefox of the ZAP image
   { id: 6, vulnerabilityType: "path-traversal" },
+  { id: 90020, vulnerabilityType: "command-injection" }, // OS command injection
+  { id: 90019, vulnerabilityType: "code-injection" }, // server-side JavaScript code injection
+  { id: 90035, vulnerabilityType: "code-injection" }, // server-side template injection
+  { id: 20019, vulnerabilityType: "open-redirect" }, // external redirect
 ] as const;
 
 export interface ZapPlanOptions {
@@ -48,7 +52,7 @@ function escapeRegex(text: string): string {
 
 /**
  * SRS ZapPlanBuilder: writes the ZAP Automation Framework plan for one targeted scan:
- * request the seed URLs, crawl the target, wait for passive checks, attack with the five
+ * request the seed URLs, crawl the target, wait for passive checks, attack with the targeted
  * targeted rules only, then write a traditional-json report.
  *
  * The plan is written as JSON, which is valid YAML, so no value (URL, path) can break the

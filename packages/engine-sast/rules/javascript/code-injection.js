@@ -149,3 +149,25 @@ function renderFixedTemplates(data) {
   return html + page;
 }
 
+
+// Expression evaluated inside a helper.
+function compute(expression) {
+  // ruleid: aegiscode.javascript.code-injection.eval-non-literal
+  return eval(expression);
+}
+app.get("/calc", (req, res) => {
+  // ruleid: aegiscode.javascript.code-injection.tainted-eval
+  res.json({ result: compute(req.query.expr) });
+});
+
+// The whole request body used as the template data.
+app.post("/account", (req, res) => {
+  const profile = req.body;
+  profile.firstname = String(profile.firstname).trim();
+  // ruleid: aegiscode.javascript.code-injection.template-options-from-request
+  res.render("account.hbs", profile);
+});
+app.post("/account-picked", (req, res) => {
+  // ok: aegiscode.javascript.code-injection.template-options-from-request
+  res.render("account.hbs", { firstname: req.body.firstname, email: req.body.email });
+});

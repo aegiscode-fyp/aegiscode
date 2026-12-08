@@ -1,3 +1,4 @@
+import { RouteIndex } from "@aegiscode/core";
 import { z } from "zod";
 import { BaseTool } from "./BaseTool.js";
 import { countBySeverity, describeCounts, describeFindings, FindingSchema, mostSevereFirst } from "./findings.js";
@@ -16,7 +17,7 @@ const Input = z.object({
     .describe(
       'Routes to attack, with example query parameters, e.g. ["/products?search=apple", "/greet?name=bob"]. ' +
         "ZAP also crawls links it finds, but routes no page links to are only found if listed here. " +
-        "Read the app's route definitions to fill this in.",
+        "When left out, the GET routes declared in the project's code are used.",
     ),
   allowRemoteTarget: z
     .boolean()
@@ -50,17 +51,21 @@ export class ScanDynamicTool extends BaseTool<typeof Input, typeof Output> {
   readonly title = "Attack a running app (DAST)";
   readonly description =
     "Runs a targeted dynamic security scan (OWASP ZAP in Docker) against a RUNNING web app: crawls it, then " +
-    "sends real SQL injection, cross-site scripting and path traversal attacks to its parameters. Returns the " +
+    "sends real SQL injection, cross-site scripting (reflected, stored, DOM), path traversal, OS command " +
+    "injection, code and template injection, and open redirect attacks to its parameters and URL paths. Returns the " +
     "vulnerable URL + parameter, severity and a fix hint, and saves them for get_findings. Takes about 3 to 8 " +
     "minutes. Needs Docker. Only scans localhost/private-network apps unless allowRemoteTarget is set. Pass the " +
-    "app's routes in `paths` for best results.";
+    "app's routes in `paths` for best results; without them, routes found in the project's code are used.";
   readonly inputSchema = Input;
   readonly outputSchema = Output;
   override readonly annotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 
   protected async execute(input: z.infer<typeof Input>, context: ToolContext): Promise<z.infer<typeof Output>> {
+    // Without explicit paths, seed the scan with the routes declared in the project's code, so
+    // routes that no page links to are attacked too.
+    const paths = input.paths ?? (await RouteIndex.buildForProject(context.projectDir).catch(() => RouteIndex.empty)).seedPaths();
     const result = await context.pipeline.performDynamicScan(input.targetUrl, {
-      paths: input.paths,
+      paths,
       allowRemoteTarget: input.allowRemoteTarget,
     });
     const findings = mostSevereFirst(result.findings);

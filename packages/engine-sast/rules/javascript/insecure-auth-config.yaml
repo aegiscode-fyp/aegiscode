@@ -165,3 +165,24 @@ rules:
           - patterns:
               - pattern: '$SESSION({..., cookie: {...}, ...})'
               - pattern-not: '$SESSION({..., cookie: {..., secure: $SECURE, ...}, ...})'
+
+  - id: aegiscode.javascript.insecure-auth-config.jwt-verify-without-algorithms
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      jwt.verify() is called without an algorithms list, so the token's own "alg" header
+      decides how it is checked. With old jsonwebtoken versions this accepts "none", and with
+      an RSA public key it allows HS256 tokens signed with that public key. Pin the algorithm:
+      jwt.verify(token, key, { algorithms: ["HS256"] }).
+    metadata:
+      vulnerability_type: insecure-auth-config
+      cwe: "CWE-347"
+      owasp: *jwt-owasp
+      aegiscode_severity: low
+      confidence: medium
+    patterns:
+      - pattern: $JWT.verify($TOKEN, $KEY, ...)
+      - metavariable-regex:
+          metavariable: $JWT
+          regex: ^(jwt|jsonwebtoken|JWT|jsonWebToken)$
+      - pattern-not: '$JWT.verify($TOKEN, $KEY, {..., algorithms: $ALGORITHMS, ...}, ...)'

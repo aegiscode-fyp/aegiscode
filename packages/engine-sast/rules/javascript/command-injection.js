@@ -65,3 +65,16 @@ function runTool(tool, file) {
   // ok: aegiscode.javascript.command-injection.spawn-shell-true
   cp.spawn(tool, [file], { shell: false });
 }
+
+// Shell command run inside a helper.
+function identify(file) {
+  // ruleid: aegiscode.javascript.command-injection.exec-non-literal
+  return exec("identify " + file);
+}
+app.post("/images", (req, res) => {
+  // ruleid: aegiscode.javascript.command-injection.tainted-exec
+  identify(req.body.url);
+  // ok: aegiscode.javascript.command-injection.tainted-exec
+  identify("logo.png");
+  res.end();
+});

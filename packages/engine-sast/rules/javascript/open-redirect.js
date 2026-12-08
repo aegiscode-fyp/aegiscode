@@ -68,3 +68,18 @@ app.get("/destructured", ({ query }, res) => {
   // ruleid: aegiscode.javascript.open-redirect.tainted-redirect
   if (isRedirectAllowed(toUrl)) res.redirect(toUrl);
 });
+
+// Redirect done inside a helper.
+exports.loginHandler = function (req, res) {
+  const redirectPage = req.body.redirectPage;
+  // ruleid: aegiscode.javascript.open-redirect.tainted-redirect
+  return afterLogin(redirectPage, req.session, res);
+};
+exports.logoutHandler = function (req, res) {
+  // ok: aegiscode.javascript.open-redirect.tainted-redirect
+  return afterLogin("/", req.session, res);
+};
+function afterLogin(redirectPage, session, res) {
+  session.loggedIn = 1;
+  return res.redirect(redirectPage || "/admin");
+}

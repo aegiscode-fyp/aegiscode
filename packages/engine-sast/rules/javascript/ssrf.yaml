@@ -205,6 +205,91 @@ rules:
     pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
     pattern-sanitizers: [*number-sanitizer, *allowlist-sanitizer, *host-check-sanitizer]
     pattern-sinks:
+      # Request data passed to a helper function in this file that uses its parameter in a
+      # SSRF sink. Reported at the call, where the request data goes in.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... fetch($PARAM, ...); ... }
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... fetch($PARAM, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... fetch($PARAM, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... fetch($PARAM, ...); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... fetch($PARAM, ...); ... }
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... axios($PARAM, ...); ... }
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... axios($PARAM, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... axios($PARAM, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... axios($PARAM, ...); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... axios($PARAM, ...); ... }
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... got($PARAM, ...); ... }
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... got($PARAM, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... got($PARAM, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... got($PARAM, ...); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... got($PARAM, ...); ... }
+          - pattern: $HELPER(..., $ARG, ...)
+          - focus-metavariable: $ARG
+      # The same, for HTTP client methods (axios.get, https.request, ...).
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... $HCLIENT.$HVERB($PARAM, ...); ... }
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... $HCLIENT.$HVERB($PARAM, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... $HCLIENT.$HVERB($PARAM, ...); ... };
+                  ...
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HCLIENT.$HVERB($PARAM, ...); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... $HCLIENT.$HVERB($PARAM, ...); ... }
+          - pattern: $HELPER(..., $ARG, ...)
+          - metavariable-regex:
+              metavariable: $HCLIENT
+              regex: ^(axios|got|request|superagent|needle|undici|ky|http|https)$
+          - metavariable-regex:
+              metavariable: $HVERB
+              regex: ^(get|post|put|patch|delete|head|request|stream)$
+          - focus-metavariable: $ARG
       - patterns:
           - pattern-either:
               - patterns:

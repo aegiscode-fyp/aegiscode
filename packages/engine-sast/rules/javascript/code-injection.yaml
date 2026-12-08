@@ -140,6 +140,46 @@ rules:
     pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
     pattern-sanitizers: [*number-sanitizer]
     pattern-sinks:
+      # Request data passed to a helper function in this file that uses its parameter in a
+      # eval sink. Reported at the call, where the request data goes in.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... eval(<... $PARAM ...>); ... }
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... eval(<... $PARAM ...>); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... eval(<... $PARAM ...>); ... };
+                  ...
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... eval(<... $PARAM ...>); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... eval(<... $PARAM ...>); ... }
+              - pattern-inside: |
+                  function $HELPER(..., $PARAM, ...) { ... new Function(..., <... $PARAM ...>); ... }
+                  ...
+              - pattern-inside: |
+                  $HELPER = function (..., $PARAM, ...) { ... new Function(..., <... $PARAM ...>); ... };
+                  ...
+              - pattern-inside: |
+                  $HELPER = (..., $PARAM, ...) => { ... new Function(..., <... $PARAM ...>); ... };
+                  ...
+              - pattern-inside: |
+                  $APP.$VERB(...);
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... new Function(..., <... $PARAM ...>); ... }
+              - pattern-inside: |
+                  $OBJ.$PROP = function (...) { ... };
+                  ...
+                  function $HELPER(..., $PARAM, ...) { ... new Function(..., <... $PARAM ...>); ... }
+          - pattern: $HELPER(..., $ARG, ...)
+          - focus-metavariable: $ARG
       - patterns:
           - pattern-either:
               - pattern: eval($CODE)
@@ -352,3 +392,30 @@ rules:
             - pattern-not: $FS.readFileSync(...)
             - pattern-not: readFileSync(...)
             - pattern-not: await $FS.readFile(...)
+
+  - id: aegiscode.javascript.code-injection.template-options-from-request
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A whole object from the request (req.body, req.query) is passed to res.render() as the
+      template data. Template engines also read options from this object, such as "layout",
+      "settings" or "cache", so a client can choose another file to render or change how the
+      template runs. Pass a new object with only the fields the view needs.
+    metadata:
+      vulnerability_type: code-injection
+      cwe: "CWE-94"
+      owasp: ["A03:2021 - Injection", "A05:2025 - Injection"]
+      aegiscode_severity: medium
+      confidence: medium
+    mode: taint
+    pattern-sources: [*request-source, *koa-source, *nest-source]
+    pattern-sanitizers:
+      # A new object literal holds only the keys written in the code.
+      - pattern: '{...}'
+    pattern-sinks:
+      - patterns:
+          - pattern: $RES.render($VIEW, $LOCALS, ...)
+          - metavariable-regex:
+              metavariable: $RES
+              regex: (?i)^_?res(ponse)?$
+          - focus-metavariable: $LOCALS

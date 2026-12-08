@@ -16,9 +16,9 @@ and only when you approve it.
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)](https://modelcontextprotocol.io)
 
-[![SAST rules](https://img.shields.io/badge/SAST%20rules-63-success)](packages/engine-sast/rules/javascript)
+[![SAST rules](https://img.shields.io/badge/SAST%20rules-65-success)](packages/engine-sast/rules/javascript)
 [![Vulnerability classes](https://img.shields.io/badge/vulnerability%20classes-12-success)](#-what-it-finds)
-[![Tests](https://img.shields.io/badge/tests-254%20passing-success)](#-development)
+[![Tests](https://img.shields.io/badge/tests-260%20passing-success)](#-development)
 [![Zero upload](https://img.shields.io/badge/source%20code%20uploaded-never-critical)](#-zero-upload-by-design)
 
 [**Quick start**](#-quick-start) · [**Install in your project**](#-add-it-to-your-project-team-setup) · [**Tools**](#-mcp-tools) · [**Architecture**](#-architecture) · [**Zero upload**](#-zero-upload-by-design) · [**Roadmap**](#-roadmap) · [**Dashboard repo**](https://github.com/aegiscode-fyp/aegiscode-platform)
@@ -287,8 +287,8 @@ my-app/
 | Tool | What it does | Changes anything? |
 |---|---|:---:|
 | 🏓 `ping` | Checks the server and lists its tools and engines | ❌ |
-| 🔍 `scan_static` | Scans the project's JS/TS code with Semgrep and 63 bundled AegisCode rules | ❌ (writes `.aegiscode/`) |
-| 💥 `scan_dynamic` | Attacks your **running** app with OWASP ZAP: crawls it, then sends SQL injection, XSS and path traversal attacks. Local and private-network targets only, unless you allow a remote one | ❌ (real attacks) |
+| 🔍 `scan_static` | Scans the project's JS/TS code with Semgrep and 65 bundled AegisCode rules | ❌ (writes `.aegiscode/`) |
+| 💥 `scan_dynamic` | Attacks your **running** app with OWASP ZAP: crawls it and the routes in your code, then sends SQL injection, XSS, path traversal, command and code injection, and open redirect attacks. Local and private-network targets only, unless you allow a remote one | ❌ (real attacks) |
 | 📋 `get_findings` | Returns the saved findings of every engine, merged when SAST and DAST describe the same bug | ❌ |
 | 👀 `preview_upload` | Shows the exact anonymized JSON that would be sent to the dashboard. Sends nothing | ❌ |
 | 📤 `upload_findings` | Sends that previewed payload, only if the results have not changed since the preview | ✅ |
@@ -300,7 +300,7 @@ my-app/
 
 ## 🎯 What it finds
 
-**SAST:** 63 rules in 12 vulnerability classes, each rule with its own positive and negative tests. The taint rules recognise common validation (allow-list lookups, host checks on parsed URLs, base-folder checks on paths, type checks before NoSQL queries), so code that already validates its input is not reported.
+**SAST:** 65 rules in 12 vulnerability classes, each rule with its own positive and negative tests. The taint rules recognise common validation (allow-list lookups, host checks on parsed URLs, base-folder checks on paths, type checks before NoSQL queries), so code that already validates its input is not reported. Request data passed to a helper function in the same file that uses it in a sink is followed too, and reported at the call.
 Taint rules follow user input from web frameworks (Express, Koa, NestJS, Fastify, Hapi, Next.js), WebSocket and socket.io messages, command-line arguments and serverless events. Generic rules flag the dangerous call itself (string-built SQL, shell commands, `eval`, unsafe deserialization, templates built from variables), so they work on any JavaScript, wherever the input comes from.
 
 ```mermaid
@@ -320,10 +320,10 @@ pie showData
     "Hard-coded secrets" : 8
     "SQL injection" : 7
     "Weak cryptography" : 7
-    "Code injection" : 6
+    "Code injection" : 7
     "Command injection" : 4
     "Prototype pollution" : 5
-    "Insecure auth config" : 5
+    "Insecure auth config" : 6
     "NoSQL injection" : 4
     "Path traversal" : 4
     "SSRF" : 2
@@ -339,8 +339,12 @@ pie showData
 | `40014` | Persistent XSS | 🟠 high |
 | `40026` | DOM-based XSS (headless Firefox in the ZAP image) | 🟠 high |
 | `6` | Path traversal | 🟠 high |
+| `90020` | OS command injection | 🔴 critical |
+| `90019` | Server-side code injection | 🔴 critical |
+| `90035` | Server-side template injection | 🔴 critical |
+| `20019` | External (open) redirect | 🟡 medium |
 
-Query strings, request bodies and URL path segments (route parameters such as `/files/:name`) are attacked. Two scan threads keep the browsers of the DOM XSS rule within a laptop's memory.
+Query strings, request bodies and URL path segments (route parameters such as `/files/:name`) are attacked. Without explicit `paths`, `scan_dynamic` seeds the scan with the GET routes declared in the project's code (route parameters and the query parameters each handler reads filled with sample values), so routes no page links to are attacked too. Two scan threads keep the browsers of the DOM XSS rule within a laptop's memory.
 
 ZAP's passive checks (missing security headers and the like) are added once per rule, not once per page.
 
@@ -357,7 +361,7 @@ flowchart TB
     subgraph Local["💻 Developer machine: nothing leaves without approval"]
         M["MCP server<br/>6 tools"]
         P["ScanPipeline"]
-        S["🔍 SAST engine<br/>Semgrep + 63 rules<br/>Docker --network none"]
+        S["🔍 SAST engine<br/>Semgrep + 65 rules<br/>Docker --network none"]
         D["💥 DAST engine<br/>OWASP ZAP 2.17.1<br/>targeted active scan"]
         F[(".aegiscode/findings.json")]
         C["🔗 CorrelationEngine<br/>rule-based"]
@@ -385,7 +389,7 @@ flowchart TB
 aegiscode/
 ├── packages/
 │   ├── core/          domain model, ScanPipeline, CorrelationEngine, Anonymizer, ingest client
-│   ├── engine-sast/   Semgrep runner (local or Docker), output parser, 63 rules + tests
+│   ├── engine-sast/   Semgrep runner (local or Docker), output parser, 65 rules + tests
 │   ├── engine-dast/   ZAP plan builder, Docker runner, report parser, e2e demo shop
 │   └── mcp-server/    MCP tools, published as ONE bundled package (@aegiscode/mcp-server)
 ├── .github/workflows/ CI: build + test on Node 22 and 26, Semgrep rule tests
@@ -573,7 +577,7 @@ sequenceDiagram
 flowchart LR
     subgraph Done["✅ Done"]
         direction TB
-        d1["Core domain + pipeline"] --> d2["MCP server"] --> d3["SAST engine · 63 rules"]
+        d1["Core domain + pipeline"] --> d2["MCP server"] --> d3["SAST engine · 65 rules"]
         d3 --> d4["DAST engine · OWASP ZAP"] --> d5["Correlation engine"] --> d6["Anonymizer + upload"]
     end
     subgraph Next["⏭️ Next"]
@@ -586,7 +590,7 @@ flowchart LR
 
 - [x] Core domain, pipeline and local findings store
 - [x] MCP server with structured, agent-friendly results
-- [x] SAST: 63 own Semgrep rules, local or offline Docker
+- [x] SAST: 65 own Semgrep rules, local or offline Docker
 - [x] DAST: targeted OWASP ZAP scan in Docker
 - [x] Rule-based SAST ↔ DAST correlation with confidence scores
 - [x] Anonymizer, payload preview and ingest client (platform contract 1.1)
@@ -606,7 +610,7 @@ cd aegiscode
 npm ci
 npm run build       # all packages (Turborepo)
 npm run typecheck
-npm test            # 254 unit and integration tests
+npm test            # 260 unit and integration tests
 ```
 
 <details>
@@ -614,7 +618,7 @@ npm test            # 254 unit and integration tests
 
 | Command | What it does |
 |---|---|
-| `node packages/engine-sast/scripts/test-rules.mjs` | Runs `semgrep --test` on all 63 rules, offline in Docker |
+| `node packages/engine-sast/scripts/test-rules.mjs` | Runs `semgrep --test` on all 65 rules, offline in Docker |
 | `AEGISCODE_E2E=1 npm test -w @aegiscode/engine-dast` | Real ZAP scan of the vulnerable and safe demo shop |
 | `npm run smoke -w @aegiscode/mcp-server` | Starts the built server over stdio and calls `ping` |
 | `node packages/engine-dast/e2e/target-app.mjs vulnerable` | Runs the demo shop with three planted bugs on `127.0.0.1:3100` |

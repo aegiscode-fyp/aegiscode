@@ -109,3 +109,27 @@ describe("RouteIndex project-wide lookups", () => {
   });
 });
 
+describe("RouteIndex.seedPaths", () => {
+  it("turns GET routes into example paths with route and query parameters filled in", () => {
+    const source = `
+app.get("/products/:id", (req, res) => {
+  const sort = req.query.sort;
+  res.send(req.query["page-size"]);
+});
+app.post("/orders", (req, res) => res.end());
+app.get("/search", (req, res) => {
+  const { q, limit } = req.query;
+  res.send(q + limit);
+});
+app.get("/files/*", (req, res) => res.end());
+`;
+    const index = new RouteIndex(RouteIndex.handlersInSource("app.js", source));
+    expect(index.seedPaths()).toEqual(["/products/1?sort=1&page-size=1", "/search?q=1&limit=1"]);
+  });
+
+  it("stops at the limit", () => {
+    const source = Array.from({ length: 5 }, (_, i) => `app.get("/r${i}", (req, res) => res.end());`).join("\n");
+    expect(new RouteIndex(RouteIndex.handlersInSource("app.js", source)).seedPaths(3)).toHaveLength(3);
+  });
+});
+

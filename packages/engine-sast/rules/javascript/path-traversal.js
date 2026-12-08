@@ -103,3 +103,16 @@ async function extractChecked(directory) {
     fs.createWriteStream(target);
   }
 }
+
+// File read inside a helper.
+function readUpload(name) {
+  return fs.readFileSync(path.join(BASE, name));
+}
+app.get("/uploads", (req, res) => {
+  // ruleid: aegiscode.javascript.path-traversal.tainted-fs-path
+  res.send(readUpload(req.query.name));
+});
+app.get("/uploads/basename", (req, res) => {
+  // ok: aegiscode.javascript.path-traversal.tainted-fs-path
+  res.send(readUpload(path.basename(req.query.name)));
+});

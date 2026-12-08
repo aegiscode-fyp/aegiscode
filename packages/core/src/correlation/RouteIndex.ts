@@ -12,7 +12,14 @@ export interface RouteHandler {
   endLine: number;
   /** Identifiers used in the handler, to check that it reads the attacked parameter. */
   words: ReadonlySet<string>;
+  /** HTTP method when the route says it (app.get → "get"), otherwise undefined. */
+  method?: string;
+  /** Query-string parameters the handler reads (req.query.name, { name } = req.query). */
+  queryParams?: readonly string[];
 }
+
+/** At most this many seed paths come from the code (ScanPipeline accepts 50). */
+const MAX_CODE_SEEDS = 50;
 
 /** Route path literal: starts with "/", no spaces, quotes or template parts. */
 const PATH = String.raw`(\/[\w\-.~:*/]*)`;
@@ -121,14 +128,15 @@ export class RouteIndex {
   /** The route handlers declared in one file. */
   static handlersInSource(file: string, source: string): RouteHandler[] {
     const lines = source.split(/\r?\n/);
-    const starts: { path: string; line: number }[] = [];
+    const starts: { path: string; line: number; method?: string }[] = [];
     lines.forEach((text, index) => {
       const trimmed = text.trim();
       if (trimmed.startsWith("//") || trimmed.startsWith("*")) return;
       for (const pattern of ROUTE_PATTERNS) {
         const match = pattern.exec(text);
         if (match) {
-          starts.push({ path: match[2]!, line: index + 1 });
+          const method = /\.(get|post|put|patch|delete|head|options|all)\s*\(/.exec(text)?.[1];
+          starts.push({ path: match[2]!, line: index + 1, ...(method ? { method } : {}) });
           return;
         }
       }
@@ -136,8 +144,35 @@ export class RouteIndex {
     return starts.map((start, i) => {
       const endLine = i + 1 < starts.length ? starts[i + 1]!.line - 1 : lines.length;
       const body = lines.slice(start.line - 1, endLine).join("\n");
-      return { path: start.path, file, startLine: start.line, endLine, words: new Set(body.match(/[\w$]+/g)) };
+      return {
+        path: start.path,
+        file,
+        startLine: start.line,
+        endLine,
+        words: new Set(body.match(/[\w$]+/g)),
+        ...(start.method ? { method: start.method } : {}),
+        queryParams: queryParamsIn(body),
+      };
     });
+  }
+
+  /**
+   * Example request paths for a DAST scan, from the routes in the code: GET (or method-less)
+   * routes, with ":param" segments filled with "1" and each query parameter the handler reads
+   * set to "1", e.g. app.get("/products/:id", ... req.query.sort ...) → "/products/1?sort=1".
+   * Routers mounted under a prefix give paths without that prefix; ZAP's crawl covers the rest.
+   */
+  seedPaths(limit = MAX_CODE_SEEDS): string[] {
+    const seeds = new Set<string>();
+    for (const handler of this.handlers) {
+      if (handler.method && handler.method !== "get" && handler.method !== "all") continue;
+      if (handler.path.includes("*")) continue;
+      const path = handler.path.replace(/:[A-Za-z_]\w*\??/g, "1");
+      const query = (handler.queryParams ?? []).map((name) => `${encodeURIComponent(name)}=1`).join("&");
+      seeds.add(query ? `${path}?${query}` : path);
+      if (seeds.size >= limit) break;
+    }
+    return [...seeds];
   }
 
   /**
@@ -161,6 +196,21 @@ export class RouteIndex {
     }
     return best;
   }
+}
+
+/** Names read from a request's query string in a handler body. */
+function queryParamsIn(body: string): string[] {
+  const names = new Set<string>();
+  for (const match of body.matchAll(/\bquery\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"]([^'"]+)['"]\s*\])/g)) {
+    names.add((match[1] ?? match[2])!);
+  }
+  for (const match of body.matchAll(/\{([^{}]*)\}\s*=\s*[\w$.]*\bquery\b/g)) {
+    for (const part of match[1]!.split(",")) {
+      const name = /^\s*([A-Za-z_$][\w$]*)/.exec(part)?.[1];
+      if (name) names.add(name);
+    }
+  }
+  return [...names].slice(0, 10);
 }
 
 function segments(path: string): string[] {

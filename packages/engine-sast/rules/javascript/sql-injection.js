@@ -137,3 +137,19 @@ app.get("/products-filtered", async (req, res) => {
   const named = await Product.findAll({ where: { name: String(req.query.name) } });
   res.json({ rows, named });
 });
+
+// Query built inside a data-layer helper.
+function findUserByName(name) {
+  // ruleid: aegiscode.javascript.sql-injection.string-built-query
+  return db.query("SELECT * FROM users WHERE name = '" + name + "'");
+}
+function findUserById(id) {
+  return db.query("SELECT * FROM users WHERE id = ?", [id]);
+}
+app.get("/users/by-name", (req, res) => {
+  // ruleid: aegiscode.javascript.sql-injection.tainted-query
+  findUserByName(req.query.name);
+  // ok: aegiscode.javascript.sql-injection.tainted-query
+  findUserById(req.query.id);
+  res.end();
+});
