@@ -47,8 +47,9 @@ class FakeDastEngine extends ScanEngine {
   }
 }
 
-async function connect(engine: ScanEngine): Promise<Client> {
+async function connect(engine: ScanEngine, files: Record<string, string> = {}): Promise<Client> {
   const projectDir = await mkdtemp(join(tmpdir(), "aegiscode-dast-tool-"));
+  for (const [name, text] of Object.entries(files)) await writeFile(join(projectDir, name), text);
   const server = createServer({ projectDir, engines: [engine], logger: new SilentLogger() });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await server.start(serverSide);
@@ -58,6 +59,16 @@ async function connect(engine: ScanEngine): Promise<Client> {
 }
 
 describe("scan_dynamic", () => {
+  it("attacks the routes declared in the code when no paths are given", async () => {
+    const engine = new FakeDastEngine();
+    const client = await connect(engine, {
+      "app.js": 'app.get("/products", (req, res) => res.send(req.query.search));\napp.post("/login", (req, res) => res.end());\n',
+    });
+    const result = await client.callTool({ name: "scan_dynamic", arguments: { targetUrl: "http://localhost:3100" } });
+    expect(result.isError).toBeFalsy();
+    expect(engine.calls[0]!.options).toEqual({ seedUrls: ["http://localhost:3100/products?search=1"] });
+  });
+
   it("scans a local app with the given paths and reports the vulnerable parameter", async () => {
     const engine = new FakeDastEngine();
     const client = await connect(engine);
