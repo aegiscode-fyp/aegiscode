@@ -14,12 +14,12 @@ const build = (seedUrls: string[] = []) =>
   );
 
 describe("ZapPlanBuilder", () => {
-  it("attacks with the five targeted rules only, within the time cap", () => {
+  it("attacks with the targeted rules only, within the time cap", () => {
     const active = build().jobs.find((job: { type: string }) => job.type === "activeScan");
     expect(active.parameters.maxScanDurationInMins).toBe(5);
     expect(active.parameters.threadPerHost).toBe(2);
     expect(active.policyDefinition.defaultThreshold).toBe("off");
-    expect(active.policyDefinition.rules.map((rule: { id: number }) => rule.id)).toEqual([40018, 40012, 40014, 40026, 6]);
+    expect(active.policyDefinition.rules.map((rule: { id: number }) => rule.id)).toEqual([40018, 40012, 40014, 40026, 6, 90020, 90019, 90035, 20019]);
   });
 
   it("attacks URL path segments as well as query strings and bodies", () => {

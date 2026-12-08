@@ -88,4 +88,26 @@ describe("ZapReportParser", () => {
     expect(() => new ZapReportParser().parse("not json", local)).toThrow(ScanFailedError);
     expect(() => new ZapReportParser().parse("{}", local)).toThrow(ScanFailedError);
   });
+
+  it("maps the command injection, code injection and external redirect rules to their classes", () => {
+    const report = JSON.stringify({
+      site: [
+        {
+          "@name": "http://localhost:3100",
+          alerts: [
+            { pluginid: "90020", name: "Remote OS Command Injection", riskcode: "3", confidence: "2", cweid: "78",
+              instances: [{ uri: "http://localhost:3100/ping?host=x", method: "GET", param: "host" }] },
+            { pluginid: "20019", name: "External Redirect", riskcode: "3", confidence: "2", cweid: "601",
+              instances: [{ uri: "http://localhost:3100/login?next=x", method: "GET", param: "next" }] },
+          ],
+        },
+      ],
+    });
+    const { findings } = new ZapReportParser().parse(report, local);
+    expect(findings.map((f) => [f.vulnerabilityType, f.severity, f.location.param])).toEqual([
+      ["command-injection", "critical", "host"],
+      ["open-redirect", "medium", "next"],
+    ]);
+  });
 });
+

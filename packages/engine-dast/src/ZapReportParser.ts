@@ -46,6 +46,18 @@ const FIXES: Record<string, { severity: Severity; fix: string }> = {
     severity: "high",
     fix: "HTML-escape request input before writing it into a page, or use a template engine that escapes by default.",
   },
+  "command-injection": {
+    severity: "critical",
+    fix: "Do not build shell commands from request input; run the program with execFile() and an argument array, and validate each argument.",
+  },
+  "code-injection": {
+    severity: "critical",
+    fix: "Never evaluate request input as code or as a template; keep templates fixed and pass user data only as template variables.",
+  },
+  "open-redirect": {
+    severity: "medium",
+    fix: "Redirect only to relative paths you check (a single leading \"/\") or to entries of an allow-list.",
+  },
   "path-traversal": {
     severity: "high",
     fix: "Do not build file paths from request input; map the input to an allowlist of files, or check that the resolved path stays inside the intended folder.",
