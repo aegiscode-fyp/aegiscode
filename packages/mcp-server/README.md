@@ -19,8 +19,8 @@ Any other MCP client (Cursor, Windsurf, ...): add a stdio server whose command i
 | Tool | What it does |
 |---|---|
 | `ping` | Checks the server is running; lists its tools and engines |
-| `scan_static` | Scans the project's JavaScript/TypeScript code with Semgrep and AegisCode's 63 bundled rules (injection, XSS, secrets, weak crypto, prototype pollution, path traversal, SSRF, ...) |
-| `scan_dynamic` | Attacks your **running** app (e.g. `http://localhost:3000`) with OWASP ZAP in Docker: crawls it, then sends SQL injection, XSS and path traversal attacks to its parameters. Takes about 15 seconds for a small app and at most about 8 minutes. Only localhost and private-network apps are scanned unless you allow a remote target |
+| `scan_static` | Scans the project's JavaScript/TypeScript code with Semgrep and AegisCode's 65 bundled rules (injection, XSS, secrets, weak crypto, prototype pollution, path traversal, SSRF, ...) |
+| `scan_dynamic` | Attacks your **running** app (e.g. `http://localhost:3000`) with OWASP ZAP in Docker: crawls it and the GET routes found in your code, then sends SQL injection, XSS (reflected, stored, DOM), path traversal, OS command injection, code and template injection, and open redirect attacks to its parameters and URL paths. Takes up to about 5 minutes of attacks, at most about 8 minutes in all. Only localhost and private-network apps are scanned unless you allow a remote target |
 | `get_findings` | Returns the saved findings of the latest scans, with SAST and DAST findings of the same bug merged into one (engines, all locations, confidence score); filter by engine and severity |
 | `preview_upload` | Shows the exact anonymized data that would be sent to your AegisCode dashboard. Sends nothing |
 | `upload_findings` | Sends that previewed data to the dashboard, after you approve it |
