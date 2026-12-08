@@ -132,3 +132,36 @@ rules:
                 - pattern: $REQ.headers["origin"]
                 - pattern: $REQ.get("origin")
                 - pattern: $REQ.header("origin")
+
+  - id: aegiscode.javascript.insecure-auth-config.session-cookie-not-secure
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      express-session is set up without cookie.secure, and its default is false, so the
+      session cookie is also sent over plain HTTP, where it can be sniffed and reused.
+      Set cookie: { secure: true, httpOnly: true, sameSite: "lax" } (behind a proxy, also
+      app.set("trust proxy", 1)).
+    metadata:
+      vulnerability_type: insecure-auth-config
+      cwe: "CWE-614"
+      owasp: *misconfig-owasp
+      aegiscode_severity: medium
+      confidence: medium
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              $SESSION = require("express-session");
+              ...
+          - pattern-inside: |
+              import $SESSION from "express-session";
+              ...
+      - pattern-either:
+          # no cookie options at all
+          - patterns:
+              - pattern: $SESSION({...})
+              - pattern-not: '$SESSION({..., cookie: $COOKIE, ...})'
+          # cookie options written here, without secure (an explicit secure: false is
+          # reported by insecure-cookie-flags; options built elsewhere are not checked)
+          - patterns:
+              - pattern: '$SESSION({..., cookie: {...}, ...})'
+              - pattern-not: '$SESSION({..., cookie: {..., secure: $SECURE, ...}, ...})'

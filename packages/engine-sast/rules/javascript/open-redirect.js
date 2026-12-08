@@ -28,3 +28,43 @@ router.get("/koa-login", async (ctx) => {
   // ruleid: aegiscode.javascript.open-redirect.tainted-redirect
   ctx.redirect(ctx.query.next);
 });
+
+const PAGES = { home: "/", cart: "/cart" };
+app.get("/checked", (req, res) => {
+  const next = String(req.query.next || "/");
+  const local = next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\");
+  // ok: aegiscode.javascript.open-redirect.tainted-redirect
+  res.redirect(local ? next : "/");
+});
+
+app.get("/table", (req, res) => {
+  // ok: aegiscode.javascript.open-redirect.tainted-redirect
+  res.redirect(PAGES[req.query.page] || "/");
+});
+
+app.get("/same-origin", (req, res) => {
+  const base = `${req.protocol}://${req.get("host")}`;
+  const target = new URL(String(req.query.url), base);
+  const location = target.origin === base ? target.pathname : "/";
+  // ok: aegiscode.javascript.open-redirect.tainted-redirect
+  res.redirect(location);
+  // A check written inside the redirect call itself is not recognised (known limitation).
+  // todook: aegiscode.javascript.open-redirect.tainted-redirect
+  res.redirect(target.origin === base ? target.pathname : "/");
+});
+
+app.get("/slash-only", (req, res) => {
+  const next = String(req.query.next);
+  // "//evil.example" also starts with "/", so this check alone is not enough.
+  // ruleid: aegiscode.javascript.open-redirect.tainted-redirect
+  if (next.startsWith("/")) res.redirect(next);
+});
+
+function isRedirectAllowed(url) {
+  return ["https://shop.example.com"].some((allowed) => url.includes(allowed));
+}
+app.get("/destructured", ({ query }, res) => {
+  const toUrl = query.to;
+  // ruleid: aegiscode.javascript.open-redirect.tainted-redirect
+  if (isRedirectAllowed(toUrl)) res.redirect(toUrl);
+});

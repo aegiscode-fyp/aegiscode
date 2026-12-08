@@ -115,3 +115,14 @@ app.get("/prisma", async (req, res) => {
   // ok: aegiscode.javascript.sql-injection.prisma-unsafe-raw
   await prisma.$queryRaw`SELECT * FROM "User" WHERE email = ${email}`;
 });
+
+// A sort column chosen from a constant table.
+const SORT_COLUMNS = { name: "name", price: "price" };
+app.get("/products-sorted", (req, res) => {
+  const column = SORT_COLUMNS[String(req.query.sort)] || "name";
+  // ok: aegiscode.javascript.sql-injection.tainted-query, aegiscode.javascript.sql-injection.string-built-query
+  db.query("SELECT * FROM products ORDER BY " + column);
+  // ruleid: aegiscode.javascript.sql-injection.tainted-query, aegiscode.javascript.sql-injection.string-built-query
+  db.query("SELECT * FROM products ORDER BY " + req.query.sort);
+  res.end();
+});

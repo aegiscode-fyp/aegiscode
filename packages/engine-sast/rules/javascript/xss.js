@@ -88,3 +88,14 @@ Handlebars.registerHelper("rule", function () {
 
 // ruleid: aegiscode.javascript.xss.template-escaping-disabled
 Mustache.escape = function (text) { return text; };
+
+// Values inside a <script> element of an HTML string.
+function videoPage(subtitles, title) {
+  // ruleid: aegiscode.javascript.xss.dynamic-value-in-script-tag
+  const page = '<script id="subtitle" type="text/vtt">' + subtitles + "</script>";
+  // ruleid: aegiscode.javascript.xss.dynamic-value-in-script-tag
+  const state = `<script>window.__STATE__ = ${JSON.stringify(title)}</script>`;
+  // ok: aegiscode.javascript.xss.dynamic-value-in-script-tag
+  const fixed = "<script src=\"/app.js\"></script><h1>" + escapeHtml(title) + "</h1>";
+  return page + state + fixed;
+}

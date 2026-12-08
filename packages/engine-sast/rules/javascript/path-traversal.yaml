@@ -39,6 +39,21 @@ x-request-source: &request-source
             metavariable: $METHOD
             regex: ^(get|post|put|patch|delete|all|use|options|head)$
         - pattern-either: *request-fields
+    # Handlers that destructure the request: ({ query, body }, res) => ...
+    - patterns:
+        - pattern-either:
+            - pattern-inside: function ($REQ, $RES, ...) {...}
+            - pattern-inside: ($REQ, $RES, ...) => {...}
+        - metavariable-regex:
+            metavariable: $RES
+            regex: (?i)^_?res(ponse)?$
+        - metavariable-regex:
+            metavariable: $REQ
+            regex: (?s)^\{.*\b(query|body|params|cookies|signedCookies|headers)\b
+        - pattern: $FIELD
+        - metavariable-regex:
+            metavariable: $FIELD
+            regex: ^(query|body|params|cookies|signedCookies|headers)$
 
 # Input that does not come from an HTTP request: command-line arguments, messages from sockets,
 # streams and readline, and serverless (AWS Lambda style) events.
@@ -106,6 +121,17 @@ x-number-sanitizer: &number-sanitizer
     - pattern: Number.parseFloat(...)
     - pattern: Boolean(...)
 
+# A value looked up in a constant table (SORT_COLUMNS[key], SERVICES.get(key)) is one of the
+# server's own values, whatever the key was. Constants are recognised by their UPPER_CASE name.
+x-allowlist-sanitizer: &allowlist-sanitizer
+  patterns:
+    - pattern-either:
+        - pattern: $TABLE[$KEY]
+        - pattern: $TABLE.get($KEY)
+    - metavariable-regex:
+        metavariable: $TABLE
+        regex: ^[A-Z][A-Z0-9_]*$
+
 x-filename-sanitizer: &filename-sanitizer
   pattern-either:
     - pattern: $PATH.basename(...)
@@ -115,6 +141,37 @@ x-filename-sanitizer: &filename-sanitizer
         - metavariable-regex:
             metavariable: $F
             regex: (?i)^(sanitize\w*|\w*sanitize)$
+    # A slug: replace(/[^a-z0-9-]+/g, "-") leaves no "." or "/" in the name.
+    - patterns:
+        - pattern: $NAME.replace($RE, ...)
+        - metavariable-regex:
+            metavariable: $RE
+            regex: ^/\[\^[^\]./\\]*\]\+?/[a-z]*g[a-z]*$
+
+# A path checked with startsWith (normally against the resolved base folder), or a name checked
+# for "/" or "..", counts as contained in the code that follows the check.
+x-containment-sanitizer: &containment-sanitizer
+  patterns:
+    - pattern-either:
+        - pattern-inside: |
+            if (<... $X.startsWith(...) ...>) $STMT;
+            ...
+        - pattern-inside: |
+            $VAR = <... $X.startsWith(...) ...>;
+            ...
+        - pattern-inside: |
+            if (<... $X.includes("/") ...>) $STMT;
+            ...
+        - pattern-inside: |
+            if (<... $X.includes("..") ...>) $STMT;
+            ...
+        - pattern-inside: |
+            if (<... $X.indexOf("/") ...>) $STMT;
+            ...
+        - pattern-inside: |
+            if (<... $X.indexOf("..") ...>) $STMT;
+            ...
+    - pattern: $X
 
 x-path-owasp: &path-owasp ["A01:2021 - Broken Access Control", "A01:2025 - Broken Access Control"]
 
@@ -136,7 +193,7 @@ rules:
       confidence: high
     mode: taint
     pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
-    pattern-sanitizers: [*number-sanitizer, *filename-sanitizer]
+    pattern-sanitizers: [*number-sanitizer, *filename-sanitizer, *allowlist-sanitizer, *containment-sanitizer]
     pattern-sinks:
       - patterns:
           - pattern: $FS.$METHOD($FILE, ...)
@@ -164,7 +221,7 @@ rules:
       confidence: high
     mode: taint
     pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
-    pattern-sanitizers: [*number-sanitizer, *filename-sanitizer]
+    pattern-sanitizers: [*number-sanitizer, *filename-sanitizer, *allowlist-sanitizer, *containment-sanitizer]
     pattern-sinks:
       - patterns:
           - pattern-either:

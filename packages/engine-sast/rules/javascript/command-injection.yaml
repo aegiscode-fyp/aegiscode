@@ -38,6 +38,21 @@ x-request-source: &request-source
             metavariable: $METHOD
             regex: ^(get|post|put|patch|delete|all|use|options|head)$
         - pattern-either: *request-fields
+    # Handlers that destructure the request: ({ query, body }, res) => ...
+    - patterns:
+        - pattern-either:
+            - pattern-inside: function ($REQ, $RES, ...) {...}
+            - pattern-inside: ($REQ, $RES, ...) => {...}
+        - metavariable-regex:
+            metavariable: $RES
+            regex: (?i)^_?res(ponse)?$
+        - metavariable-regex:
+            metavariable: $REQ
+            regex: (?s)^\{.*\b(query|body|params|cookies|signedCookies|headers)\b
+        - pattern: $FIELD
+        - metavariable-regex:
+            metavariable: $FIELD
+            regex: ^(query|body|params|cookies|signedCookies|headers)$
 
 # Input that does not come from an HTTP request: command-line arguments, messages from sockets,
 # streams and readline, and serverless (AWS Lambda style) events.

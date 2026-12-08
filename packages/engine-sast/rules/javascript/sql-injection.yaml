@@ -38,6 +38,21 @@ x-request-source: &request-source
             metavariable: $METHOD
             regex: ^(get|post|put|patch|delete|all|use|options|head)$
         - pattern-either: *request-fields
+    # Handlers that destructure the request: ({ query, body }, res) => ...
+    - patterns:
+        - pattern-either:
+            - pattern-inside: function ($REQ, $RES, ...) {...}
+            - pattern-inside: ($REQ, $RES, ...) => {...}
+        - metavariable-regex:
+            metavariable: $RES
+            regex: (?i)^_?res(ponse)?$
+        - metavariable-regex:
+            metavariable: $REQ
+            regex: (?s)^\{.*\b(query|body|params|cookies|signedCookies|headers)\b
+        - pattern: $FIELD
+        - metavariable-regex:
+            metavariable: $FIELD
+            regex: ^(query|body|params|cookies|signedCookies|headers)$
 
 # Input that does not come from an HTTP request: command-line arguments, messages from sockets,
 # streams and readline, and serverless (AWS Lambda style) events.
@@ -105,6 +120,17 @@ x-number-sanitizer: &number-sanitizer
     - pattern: Number.parseFloat(...)
     - pattern: Boolean(...)
 
+# A value looked up in a constant table (SORT_COLUMNS[key], SERVICES.get(key)) is one of the
+# server's own values, whatever the key was. Constants are recognised by their UPPER_CASE name.
+x-allowlist-sanitizer: &allowlist-sanitizer
+  patterns:
+    - pattern-either:
+        - pattern: $TABLE[$KEY]
+        - pattern: $TABLE.get($KEY)
+    - metavariable-regex:
+        metavariable: $TABLE
+        regex: ^[A-Z][A-Z0-9_]*$
+
 x-sql-escape-sanitizer: &sql-escape-sanitizer
   pattern-either:
     - pattern: $O.escape(...)
@@ -128,7 +154,7 @@ rules:
       confidence: high
     mode: taint
     pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
-    pattern-sanitizers: [*number-sanitizer, *sql-escape-sanitizer]
+    pattern-sanitizers: [*number-sanitizer, *sql-escape-sanitizer, *allowlist-sanitizer]
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -187,6 +213,28 @@ rules:
                   - pattern-not: Number(...)
                   - pattern-not: $O.escape(...)
                   - pattern-not-regex: ^\d+$
+                  # a value looked up in a table (SORT_COLUMNS[key] || "name"); when the key
+                  # comes from the request, tainted-query decides whether the table is constant
+                  - pattern-not: $TABLE[$KEY]
+                  - pattern-not: $TABLE[$KEY] || $DEFAULT
+                  - pattern-not: $TABLE.get($KEY)
+                  - pattern-not: $TABLE.get($KEY) || $DEFAULT
+      - pattern-not-inside: |
+          $VALUE = $TABLE[$KEY] || $DEFAULT;
+          ...
+          $DB.$METHOD(<... $VALUE ...>, ...);
+      - pattern-not-inside: |
+          $VALUE = $TABLE[$KEY];
+          ...
+          $DB.$METHOD(<... $VALUE ...>, ...);
+      - pattern-not-inside: |
+          $VALUE = $TABLE.get($KEY) || $DEFAULT;
+          ...
+          $DB.$METHOD(<... $VALUE ...>, ...);
+      - pattern-not-inside: |
+          $VALUE = $TABLE.get($KEY);
+          ...
+          $DB.$METHOD(<... $VALUE ...>, ...);
 
   - id: aegiscode.javascript.sql-injection.sequelize-literal
     languages: [javascript, typescript]
@@ -203,7 +251,7 @@ rules:
       confidence: high
     mode: taint
     pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
-    pattern-sanitizers: [*number-sanitizer, *sql-escape-sanitizer]
+    pattern-sanitizers: [*number-sanitizer, *sql-escape-sanitizer, *allowlist-sanitizer]
     pattern-sinks:
       - patterns:
           - pattern-either:
@@ -226,7 +274,7 @@ rules:
       confidence: high
     mode: taint
     pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
-    pattern-sanitizers: [*number-sanitizer, *sql-escape-sanitizer]
+    pattern-sanitizers: [*number-sanitizer, *sql-escape-sanitizer, *allowlist-sanitizer]
     pattern-sinks:
       - patterns:
           - pattern: $K.$METHOD($SQL, ...)
@@ -250,7 +298,7 @@ rules:
       confidence: high
     mode: taint
     pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
-    pattern-sanitizers: [*number-sanitizer, *sql-escape-sanitizer]
+    pattern-sanitizers: [*number-sanitizer, *sql-escape-sanitizer, *allowlist-sanitizer]
     pattern-sinks:
       - patterns:
           - pattern: $QB.$METHOD($COND, ...)
