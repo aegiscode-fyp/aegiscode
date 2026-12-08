@@ -14,11 +14,19 @@ const build = (seedUrls: string[] = []) =>
   );
 
 describe("ZapPlanBuilder", () => {
-  it("attacks with the four targeted rules only, within the time cap", () => {
+  it("attacks with the five targeted rules only, within the time cap", () => {
     const active = build().jobs.find((job: { type: string }) => job.type === "activeScan");
     expect(active.parameters.maxScanDurationInMins).toBe(5);
+    expect(active.parameters.threadPerHost).toBe(2);
     expect(active.policyDefinition.defaultThreshold).toBe("off");
-    expect(active.policyDefinition.rules.map((rule: { id: number }) => rule.id)).toEqual([40018, 40012, 40014, 6]);
+    expect(active.policyDefinition.rules.map((rule: { id: number }) => rule.id)).toEqual([40018, 40012, 40014, 40026, 6]);
+  });
+
+  it("attacks URL path segments as well as query strings and bodies", () => {
+    const config = build().jobs.find((job: { type: string }) => job.type === "activeScan-config");
+    expect(config.inputVectors.urlPath).toBe(true);
+    expect(config.inputVectors.urlQueryStringAndDataDrivenNodes.enabled).toBe(true);
+    expect(config.inputVectors.postData.enabled).toBe(true);
   });
 
   it("keeps the crawl on the target and writes a traditional-json report", () => {
@@ -27,6 +35,7 @@ describe("ZapPlanBuilder", () => {
     expect(plan.jobs.map((job: { type: string }) => job.type)).toEqual([
       "spider",
       "passiveScan-wait",
+      "activeScan-config",
       "activeScan",
       "report",
     ]);
