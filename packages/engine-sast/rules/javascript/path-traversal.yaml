@@ -276,3 +276,52 @@ rules:
           $DEST = $PATH.$JOIN($DIR, $NAME);
           ...
           if (<... $P.relative($BASE, $DEST).startsWith(...) ...>) $STMT;
+
+  - id: aegiscode.javascript.path-traversal.zip-entry-written
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      An archive entry's own name reaches a file write ("Zip Slip"), also when it is first
+      concatenated into a path. An entry named "../../app.js" is written outside the output
+      folder. A check such as absolutePath.includes(base) does not stop this; resolve the
+      target and write only if it starts with the resolved output folder plus a separator.
+    metadata:
+      vulnerability_type: path-traversal
+      cwe: "CWE-22"
+      owasp: *path-owasp
+      aegiscode_severity: medium
+      confidence: medium
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $ENTRY.path
+              - pattern: $ENTRY.entryName
+              - pattern: $ENTRY.fileName
+              - pattern: $ENTRY.name
+          - metavariable-regex:
+              metavariable: $ENTRY
+              regex: (?i)^(entry|zip_?entry|header)$
+    pattern-sanitizers:
+      - *number-sanitizer
+      - *filename-sanitizer
+      - *allowlist-sanitizer
+      - *containment-sanitizer
+      # path.join / path.resolve of an entry name is reported by zip-slip instead.
+      - patterns:
+          - pattern-either:
+              - pattern: $PATH.join(...)
+              - pattern: $PATH.resolve(...)
+          - metavariable-regex:
+              metavariable: $PATH
+              regex: ^(path|posix|win32)$
+    pattern-sinks:
+      - patterns:
+          - pattern: $FS.$METHOD($FILE, ...)
+          - metavariable-regex:
+              metavariable: $FS
+              regex: (?i)^(.*\.)?(fs|fsp|fse|fsextra|fspromises|promises|filesystem)$
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(writeFile|writeFileSync|appendFile|appendFileSync|createWriteStream|open|openSync|copyFile|copyFileSync|rename|renameSync|writeJson|writeJsonSync|outputFile|outputFileSync|copy|copySync|move|moveSync)$
+          - focus-metavariable: $FILE

@@ -104,3 +104,13 @@ app.post("/settings-guarded", (req, res) => {
   // ok: aegiscode.javascript.prototype-pollution.tainted-deep-merge
   res.json(merge({}, req.body));
 });
+
+// Command-line parsers fed with request data.
+const minimist = require("minimist");
+app.get("/options", (req, res) => {
+  // ruleid: aegiscode.javascript.prototype-pollution.argv-parser-on-request
+  const options = minimist(String(req.query.args).split(" "));
+  // ok: aegiscode.javascript.prototype-pollution.argv-parser-on-request
+  const cli = minimist(process.argv.slice(2));
+  res.json({ options, cli });
+});

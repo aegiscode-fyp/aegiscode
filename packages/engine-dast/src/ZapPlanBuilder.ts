@@ -6,6 +6,7 @@ export const TARGETED_RULES = [
   { id: 40018, vulnerabilityType: "sql-injection" },
   { id: 40012, vulnerabilityType: "xss" }, // reflected
   { id: 40014, vulnerabilityType: "xss" }, // persistent
+  { id: 40026, vulnerabilityType: "xss" }, // DOM-based, run in the headless Firefox of the ZAP image
   { id: 6, vulnerabilityType: "path-traversal" },
 ] as const;
 
@@ -47,7 +48,7 @@ function escapeRegex(text: string): string {
 
 /**
  * SRS ZapPlanBuilder: writes the ZAP Automation Framework plan for one targeted scan:
- * request the seed URLs, crawl the target, wait for passive checks, attack with the four
+ * request the seed URLs, crawl the target, wait for passive checks, attack with the five
  * targeted rules only, then write a traditional-json report.
  *
  * The plan is written as JSON, which is valid YAML, so no value (URL, path) can break the
@@ -64,9 +65,21 @@ export class ZapPlanBuilder {
     jobs.push(
       { type: "spider", parameters: { context, maxDuration: options.spiderMinutes } },
       { type: "passiveScan-wait", parameters: { maxDuration: options.passiveScanMinutes } },
+      // Besides query strings and bodies, attack the URL path segments too, so route parameters
+      // such as /invoices/:name are tested. (Input vectors are set by this job, not by activeScan.)
+      {
+        type: "activeScan-config",
+        inputVectors: {
+          urlQueryStringAndDataDrivenNodes: { enabled: true, addParam: false, odata: false },
+          postData: { enabled: true, multiPartFormData: true, xml: true, json: { enabled: true, scanNullValues: false } },
+          urlPath: true,
+        },
+      },
       {
         type: "activeScan",
-        parameters: { context, maxScanDurationInMins: options.activeScanMinutes },
+        // Two scan threads: the DOM XSS rule starts one headless Firefox per thread, and more
+        // browsers than that can run a developer laptop out of memory.
+        parameters: { context, maxScanDurationInMins: options.activeScanMinutes, threadPerHost: 2 },
         policyDefinition: {
           defaultStrength: "medium",
           defaultThreshold: "off",

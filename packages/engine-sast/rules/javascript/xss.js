@@ -99,3 +99,29 @@ function videoPage(subtitles, title) {
   const fixed = "<script src=\"/app.js\"></script><h1>" + escapeHtml(title) + "</h1>";
   return page + state + fixed;
 }
+
+// Angular DomSanitizer bypasses (the class shape is enough for Semgrep).
+class SearchComponent {
+  show(queryParam, comment) {
+    // ruleid: aegiscode.javascript.xss.angular-bypass-security-trust
+    this.searchValue = this.sanitizer.bypassSecurityTrustHtml(queryParam);
+    // ruleid: aegiscode.javascript.xss.angular-bypass-security-trust
+    this.orderNo = this.sanitizer.bypassSecurityTrustHtml(`<code>${comment}</code>`);
+    // ok: aegiscode.javascript.xss.angular-bypass-security-trust
+    this.logo = this.sanitizer.bypassSecurityTrustUrl("/assets/logo.svg");
+    // ok: aegiscode.javascript.xss.angular-bypass-security-trust
+    this.safe = this.sanitizer.bypassSecurityTrustHtml(this.sanitizer.sanitize(1, comment));
+  }
+}
+
+// Responses declared as non-HTML.
+app.get("/events", (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  // ok: aegiscode.javascript.xss.tainted-response
+  res.write(`data: ${JSON.stringify({ q: req.query.q })}\n\n`);
+});
+app.get("/plain", (req, res) => {
+  res.type("text/plain");
+  // ok: aegiscode.javascript.xss.tainted-response
+  res.send(req.query.q);
+});

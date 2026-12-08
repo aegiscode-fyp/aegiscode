@@ -81,3 +81,19 @@ const agent = new https.Agent({ rejectUnauthorized: false });
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 // ok: aegiscode.javascript.weak-crypto.tls-verification-disabled
 const safeAgent = new https.Agent({ rejectUnauthorized: true, ca: caCert });
+
+// Password hashes with a low work factor.
+const bcrypt = require("bcrypt");
+function storePassword(password, salt) {
+  // ruleid: aegiscode.javascript.weak-crypto.low-kdf-work-factor
+  const a = CryptoJS.PBKDF2(password, salt, { keySize: 8, iterations: 1 });
+  // ruleid: aegiscode.javascript.weak-crypto.low-kdf-work-factor
+  const b = crypto.pbkdf2Sync(password, salt, 1000, 32, "sha256");
+  // ruleid: aegiscode.javascript.weak-crypto.low-kdf-work-factor
+  const c = bcrypt.hashSync(password, 4);
+  // ok: aegiscode.javascript.weak-crypto.low-kdf-work-factor
+  const d = crypto.pbkdf2Sync(password, salt, 600000, 32, "sha256");
+  // ok: aegiscode.javascript.weak-crypto.low-kdf-work-factor
+  const e = bcrypt.hashSync(password, 12);
+  return [a, b, c, d, e];
+}

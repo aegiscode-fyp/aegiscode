@@ -168,6 +168,14 @@ rules:
           - pattern: '{..., $regex: $X, ...}'
       # {$eq: value} compares with the value as it is, so an object cannot add operators.
       - pattern: '{$eq: $X}'
+      # Express route parameters (/orders/:id) are always strings.
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.params.$NAME
+              - pattern: $REQ.params[$NAME]
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: (?i)^_?req(uest)?$
       # A value whose type was checked (typeof x === "string") cannot carry an operator object
       # in the code that follows the check.
       - patterns:
@@ -209,6 +217,14 @@ rules:
           - metavariable-regex:
               metavariable: $METHOD
               regex: ^(find|findOne|findOneAndUpdate|findOneAndDelete|findOneAndReplace|findOneAndRemove|updateOne|updateMany|deleteOne|deleteMany|replaceOne|countDocuments|count|exists|remove)$
+          - focus-metavariable: $FILTER
+      # Legacy update(filter, { $set: ... }, options): the second argument holds update
+      # operators, which tells it apart from Sequelize's update(values, options).
+      - patterns:
+          - pattern: $MODEL.update($FILTER, $UPDATE, ...)
+          - metavariable-regex:
+              metavariable: $UPDATE
+              regex: (?s)^\{\s*["']?\$[a-zA-Z]+
           - focus-metavariable: $FILTER
 
   - id: aegiscode.javascript.nosql-injection.tainted-where-operator
@@ -282,6 +298,8 @@ rules:
       owasp: *nosql-owasp
       aegiscode_severity: high
       confidence: medium
+    options:
+      symbolic_propagation: true
     patterns:
       - pattern-either:
           - pattern: '{..., $where: $CODE, ...}'
@@ -292,3 +310,7 @@ rules:
             - pattern-not: '"..."'
             - pattern-not: function (...) {...}
             - pattern-not: (...) => $BODY
+            # "this.product == " + productId, where productId = Number(id)
+            - pattern-not: '"..." + Number(...)'
+            - pattern-not: '"..." + parseInt(...)'
+            - pattern-not: '"..." + parseFloat(...)'
