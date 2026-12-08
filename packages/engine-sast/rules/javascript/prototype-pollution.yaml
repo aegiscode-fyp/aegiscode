@@ -38,6 +38,21 @@ x-request-source: &request-source
             metavariable: $METHOD
             regex: ^(get|post|put|patch|delete|all|use|options|head)$
         - pattern-either: *request-fields
+    # Handlers that destructure the request: ({ query, body }, res) => ...
+    - patterns:
+        - pattern-either:
+            - pattern-inside: function ($REQ, $RES, ...) {...}
+            - pattern-inside: ($REQ, $RES, ...) => {...}
+        - metavariable-regex:
+            metavariable: $RES
+            regex: (?i)^_?res(ponse)?$
+        - metavariable-regex:
+            metavariable: $REQ
+            regex: (?s)^\{.*\b(query|body|params|cookies|signedCookies|headers)\b
+        - pattern: $FIELD
+        - metavariable-regex:
+            metavariable: $FIELD
+            regex: ^(query|body|params|cookies|signedCookies|headers)$
 
 # Input that does not come from an HTTP request: command-line arguments, messages from sockets,
 # streams and readline, and serverless (AWS Lambda style) events.
@@ -205,6 +220,11 @@ rules:
       confidence: medium
     mode: taint
     pattern-sources: [*request-source, *untrusted-input-source, *koa-source, *nest-source]
+    pattern-sanitizers:
+      # Only the listed fields are copied, so no "__proto__" key gets through.
+      - pattern-either:
+          - pattern: $L.pick(...)
+          - pattern: pick(...)
     pattern-sinks:
       - patterns:
           - pattern: $LIB.$FUNC($TARGET, ..., $SOURCE, ...)
@@ -220,6 +240,11 @@ rules:
           - metavariable-regex:
               metavariable: $FUNC
               regex: (?i)^(deep_?merge|merge_?deep|deep_?extend|deep_?assign|defaults_?deep|merge|extend)$
+          # A merge function written in this file is judged by unsafe-recursive-merge, which
+          # checks it for a "__proto__" guard.
+          - pattern-not-inside: |
+              function $FUNC(...) { ... }
+              ...
           - focus-metavariable: $SOURCE
 
   - id: aegiscode.javascript.prototype-pollution.tainted-set-by-path

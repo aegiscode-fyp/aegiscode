@@ -81,3 +81,26 @@ function guardedMerge(target, source) {
     }
   }
 }
+
+// Only listed fields are merged.
+app.post("/profile-picked", (req, res) => {
+  // ok: aegiscode.javascript.prototype-pollution.tainted-deep-merge
+  const profile = _.merge({}, _.pick(req.body, ["name", "newsletter"]));
+  res.json(profile);
+});
+
+// A merge written in this file with a "__proto__" guard: unsafe-recursive-merge checks it,
+// so the call is not reported again.
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+function merge(target, source) {
+  for (const key of Object.keys(source)) {
+    if (FORBIDDEN_KEYS.has(key) || key === "__proto__") continue;
+    if (typeof source[key] === "object") merge(target[key] || (target[key] = {}), source[key]);
+    else target[key] = source[key];
+  }
+  return target;
+}
+app.post("/settings-guarded", (req, res) => {
+  // ok: aegiscode.javascript.prototype-pollution.tainted-deep-merge
+  res.json(merge({}, req.body));
+});

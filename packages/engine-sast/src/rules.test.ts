@@ -32,6 +32,8 @@ const SHARED_ANCHORS = [
   "x-koa-source",
   "x-nest-source",
   "x-number-sanitizer",
+  "x-allowlist-sanitizer",
+  "x-host-check-sanitizer",
 ];
 
 interface Rule {

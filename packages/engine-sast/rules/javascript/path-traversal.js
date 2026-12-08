@@ -53,3 +53,32 @@ function safeExtract(zipPath, outDir) {
     fs.writeFileSync(target, entry.getData());
   }
 }
+
+// Paths that are resolved and checked against the base folder, or reduced to a slug.
+app.get("/contained", (req, res) => {
+  const target = path.resolve(BASE, String(req.query.file));
+  if (!target.startsWith(BASE + path.sep)) return res.status(400).end();
+  // ok: aegiscode.javascript.path-traversal.tainted-fs-path
+  res.send(fs.readFileSync(target));
+});
+
+app.post("/notes", (req, res) => {
+  const slug = String(req.body.title).toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+  // ok: aegiscode.javascript.path-traversal.tainted-fs-path
+  fs.writeFileSync(path.join(BASE, slug + ".txt"), String(req.body.text));
+  const stripped = String(req.body.title).replace(/\.\.\//g, "");
+  // Removing "../" once leaves "....//" as "../", so this is not a fix.
+  // ruleid: aegiscode.javascript.path-traversal.tainted-fs-path
+  fs.writeFileSync(path.join(BASE, stripped), String(req.body.text));
+  res.end();
+});
+
+app.get("/keys/:file", ({ params }, res) => {
+  const file = params.file;
+  if (!file.includes("/")) {
+    // ok: aegiscode.javascript.path-traversal.tainted-send-file
+    res.sendFile(path.resolve("keys/", file));
+  }
+  // ruleid: aegiscode.javascript.path-traversal.tainted-send-file
+  res.sendFile(path.resolve("keys/", params.other));
+});

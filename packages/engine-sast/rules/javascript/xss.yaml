@@ -39,6 +39,21 @@ x-request-source: &request-source
             metavariable: $METHOD
             regex: ^(get|post|put|patch|delete|all|use|options|head)$
         - pattern-either: *request-fields
+    # Handlers that destructure the request: ({ query, body }, res) => ...
+    - patterns:
+        - pattern-either:
+            - pattern-inside: function ($REQ, $RES, ...) {...}
+            - pattern-inside: ($REQ, $RES, ...) => {...}
+        - metavariable-regex:
+            metavariable: $RES
+            regex: (?i)^_?res(ponse)?$
+        - metavariable-regex:
+            metavariable: $REQ
+            regex: (?s)^\{.*\b(query|body|params|cookies|signedCookies|headers)\b
+        - pattern: $FIELD
+        - metavariable-regex:
+            metavariable: $FIELD
+            regex: ^(query|body|params|cookies|signedCookies|headers)$
 
 # Input that does not come from an HTTP request: command-line arguments, messages from sockets,
 # streams and readline, and serverless (AWS Lambda style) events.
@@ -285,3 +300,32 @@ rules:
               - pattern: new SafeString($HTML)
           - *not-literal-or-sanitized
       - pattern: $M.escape = $FN
+
+  - id: aegiscode.javascript.xss.dynamic-value-in-script-tag
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A non-constant value is placed inside a <script> element of an HTML string. HTML
+      escaping does not protect this spot: a value containing "</script>" ends the element
+      and lets the rest run as a new script. Pass data as JSON in a data- attribute or a
+      <script type="application/json"> block, with "<" escaped as <.
+    metadata:
+      vulnerability_type: xss
+      cwe: "CWE-79"
+      owasp: ["A03:2021 - Injection", "A05:2025 - Injection"]
+      aegiscode_severity: medium
+      confidence: low
+    pattern-either:
+      # '<script ...>' + value  (the string opens a script element and does not close it)
+      - patterns:
+          - pattern: '"$OPEN" + $VALUE'
+          - metavariable-regex:
+              metavariable: $OPEN
+              regex: (?is)<script\b[^<]*$
+          - metavariable-pattern:
+              metavariable: $VALUE
+              patterns:
+                - pattern-not: '"..."'
+                - pattern-not-regex: ^\d+$
+      # `<script ...>${value}`
+      - pattern-regex: (?i)`[^`]*<script\b[^<`]*>[^<`]*\$\{

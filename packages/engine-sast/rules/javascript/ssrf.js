@@ -38,3 +38,36 @@ app.get("/proxy", (req, res) => {
   const fixed = axios.create({ baseURL: process.env.API_URL });
   res.json({ client, url, fixed });
 });
+
+// Requests guarded by a host allow-list, or with a URL chosen from a constant table.
+const ALLOWED_HOSTS = new Set(["api.github.com"]);
+const SERVICES = new Map([["status", "https://status.example.com/health"]]);
+app.get("/checked", async (req, res) => {
+  const target = new URL(String(req.query.url));
+  if (target.protocol !== "https:" || !ALLOWED_HOSTS.has(target.hostname)) return res.status(400).end();
+  // ok: aegiscode.javascript.ssrf.tainted-request-url
+  await fetch(target.href);
+  // ok: aegiscode.javascript.ssrf.tainted-request-url
+  await axios.get(SERVICES.get(req.query.service));
+  const other = new URL(String(req.query.other));
+  if (!other.hostname.endsWith(".example.com")) return res.status(400).end();
+  // ok: aegiscode.javascript.ssrf.tainted-request-url
+  await fetch(other.href);
+  res.end();
+});
+
+app.get("/unchecked", async (req, res) => {
+  const target = new URL(String(req.query.url));
+  const checked = new URL("https://api.github.com/");
+  if (!ALLOWED_HOSTS.has(checked.hostname)) return res.status(400).end();
+  // ruleid: aegiscode.javascript.ssrf.tainted-request-url
+  await fetch(target.href);
+  res.end();
+});
+
+// A handler that destructures the request
+app.get("/destructured", async ({ query }, res) => {
+  // ruleid: aegiscode.javascript.ssrf.tainted-request-url
+  await fetch(query.url);
+  res.end();
+});

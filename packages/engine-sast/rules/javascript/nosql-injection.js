@@ -55,3 +55,21 @@ async function findAdults() {
   return User.find({ $where: function () { return this.age > 18; } });
 }
 
+
+// Filters whose values cannot carry operators, and Sequelize (SQL) where clauses.
+const Product = { findAll: async () => [], findOne: async () => null };
+app.post("/login-checked", async (req, res) => {
+  const { username, password } = req.body;
+  if (typeof username !== "string" || typeof password !== "string") return res.status(400).end();
+  // ok: aegiscode.javascript.nosql-injection.tainted-query-filter
+  const user = await User.findOne({ username, password });
+  // ok: aegiscode.javascript.nosql-injection.tainted-query-filter
+  const same = await User.findOne({ username: { $eq: req.body.name } });
+  // ok: aegiscode.javascript.nosql-injection.tainted-query-filter
+  const product = await Product.findOne({ where: { id: req.body.id } });
+  // ok: aegiscode.javascript.nosql-injection.tainted-query-filter
+  const answer = await Product.findOne({ include: [{ model: User, where: { email: req.body.email } }] });
+  // ruleid: aegiscode.javascript.nosql-injection.tainted-query-filter
+  const other = await User.findOne({ username: req.body.other });
+  res.json({ user, same, product, answer, other });
+});

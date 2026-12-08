@@ -38,6 +38,21 @@ x-request-source: &request-source
             metavariable: $METHOD
             regex: ^(get|post|put|patch|delete|all|use|options|head)$
         - pattern-either: *request-fields
+    # Handlers that destructure the request: ({ query, body }, res) => ...
+    - patterns:
+        - pattern-either:
+            - pattern-inside: function ($REQ, $RES, ...) {...}
+            - pattern-inside: ($REQ, $RES, ...) => {...}
+        - metavariable-regex:
+            metavariable: $RES
+            regex: (?i)^_?res(ponse)?$
+        - metavariable-regex:
+            metavariable: $REQ
+            regex: (?s)^\{.*\b(query|body|params|cookies|signedCookies|headers)\b
+        - pattern: $FIELD
+        - metavariable-regex:
+            metavariable: $FIELD
+            regex: ^(query|body|params|cookies|signedCookies|headers)$
 
 # Input that does not come from an HTTP request: command-line arguments, messages from sockets,
 # streams and readline, and serverless (AWS Lambda style) events.
@@ -151,9 +166,46 @@ rules:
           - pattern: new RegExp(...)
           - pattern: RegExp(...)
           - pattern: '{..., $regex: $X, ...}'
+      # {$eq: value} compares with the value as it is, so an object cannot add operators.
+      - pattern: '{$eq: $X}'
+      # A value whose type was checked (typeof x === "string") cannot carry an operator object
+      # in the code that follows the check.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... typeof $X === "$TYPE" ...>) $STMT;
+                  ...
+              - pattern-inside: |
+                  $VAR = <... typeof $X === "$TYPE" ...>;
+                  ...
+              - pattern-inside: |
+                  if (<... typeof $X !== "$TYPE" ...>) $STMT;
+                  ...
+              - pattern-inside: |
+                  $VAR = <... typeof $X !== "$TYPE" ...>;
+                  ...
+              - pattern-inside: |
+                  if (<... typeof $X == "$TYPE" ...>) $STMT;
+                  ...
+              - pattern-inside: |
+                  $VAR = <... typeof $X == "$TYPE" ...>;
+                  ...
+              - pattern-inside: |
+                  if (<... typeof $X != "$TYPE" ...>) $STMT;
+                  ...
+              - pattern-inside: |
+                  $VAR = <... typeof $X != "$TYPE" ...>;
+                  ...
+          - metavariable-regex:
+              metavariable: $TYPE
+              regex: ^(string|number|boolean)$
+          - pattern: $X
     pattern-sinks:
       - patterns:
           - pattern: $MODEL.$METHOD($FILTER, ...)
+          # Sequelize (SQL) takes { where / include: ... }; since v5 it ignores "$ne"-style string operators.
+          - pattern-not: '$MODEL.$METHOD({..., where: $WHERE, ...}, ...)'
+          - pattern-not: '$MODEL.$METHOD({..., include: $INCLUDE, ...}, ...)'
           - metavariable-regex:
               metavariable: $METHOD
               regex: ^(find|findOne|findOneAndUpdate|findOneAndDelete|findOneAndReplace|findOneAndRemove|updateOne|updateMany|deleteOne|deleteMany|replaceOne|countDocuments|count|exists|remove)$

@@ -64,3 +64,14 @@ app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", "https://shop.example.com");
   next();
 });
+
+// express-session without cookie.secure (its default is false).
+// ruleid: aegiscode.javascript.insecure-auth-config.session-cookie-not-secure
+app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false }));
+// ruleid: aegiscode.javascript.insecure-auth-config.session-cookie-not-secure
+app.use(session({ secret: process.env.SESSION_SECRET, cookie: { httpOnly: true, sameSite: "lax" } }));
+// ok: aegiscode.javascript.insecure-auth-config.session-cookie-not-secure
+app.use(session({ secret: process.env.SESSION_SECRET, cookie: { secure: process.env.NODE_ENV === "production" } }));
+const cookieOptions = { secure: true };
+// ok: aegiscode.javascript.insecure-auth-config.session-cookie-not-secure
+app.use(session({ secret: process.env.SESSION_SECRET, cookie: cookieOptions }));
