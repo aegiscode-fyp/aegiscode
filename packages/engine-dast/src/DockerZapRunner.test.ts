@@ -113,5 +113,14 @@ describe("DockerZapRunner", () => {
     expect(docker.plan).not.toContain("not a url");
     expect(result.warnings).toEqual(['Skipped seed URL "::not a url::": it is not a valid URL.']);
   });
+
+  it("blocks the browser's own service hosts, so the scan never reaches the internet", async () => {
+    const docker = new FakeDocker({ report: '{"site":[]}' });
+    await new DockerZapRunner(docker, undefined, "linux").run("http://localhost:3100/", []);
+    const args = docker.calls[0]!.args.join(" ");
+    expect(args).toContain("--add-host firefox.settings.services.mozilla.com:127.0.0.1");
+    expect(args).toContain("--add-host incoming.telemetry.mozilla.org:127.0.0.1");
+    expect(args).toContain("--add-host zap:127.0.0.1");
+  });
 });
 
