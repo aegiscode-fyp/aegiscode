@@ -63,7 +63,7 @@ describe("AegisCodeMcpServer", () => {
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent).toEqual({
       server: "aegiscode",
-      version: "0.1.0",
+      version: "0.2.0",
       tools: ["ping", "scan_static", "scan_dynamic", "get_findings", "preview_upload", "upload_findings"],
       engines: ["SAST", "DAST"],
     });
