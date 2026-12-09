@@ -15,6 +15,35 @@ export const ZAP_LIMITS = { spiderMinutes: 1, passiveScanMinutes: 1, activeScanM
 export const ZAP_TIMEOUT_MS = 15 * 60_000;
 
 const CONTAINER_WORK_DIR = "/zap/wrk";
+
+/**
+ * Hosts the headless Firefox of ZAP's DOM XSS rule contacts on its own (remote settings,
+ * telemetry, safe browsing, updates, captive-portal checks). They are pointed at 127.0.0.1 inside
+ * the container, so a scan never reaches the internet; the zero-upload proof
+ * (aegiscode-demo-apps/evaluation/zero-upload) captured the first three of them before this list.
+ */
+export const BROWSER_BLOCKED_HOSTS = [
+  "firefox.settings.services.mozilla.com",
+  "firefox-settings-attachments.cdn.mozilla.net",
+  "content-signature-2.cdn.mozilla.net",
+  "incoming.telemetry.mozilla.org",
+  "push.services.mozilla.com",
+  "detectportal.firefox.com",
+  "location.services.mozilla.com",
+  "shavar.services.mozilla.com",
+  "safebrowsing.googleapis.com",
+  "aus5.mozilla.org",
+  "normandy.cdn.mozilla.net",
+  "classify-client.services.mozilla.com",
+  "tracking-protection.cdn.mozilla.net",
+  "versioncheck-bg.addons.mozilla.org",
+  "services.addons.mozilla.org",
+  "contile.services.mozilla.com",
+  "getpocket.cdn.mozilla.net",
+  "spocs.getpocket.com",
+  "ciscobinary.openh264.org",
+  "redirector.gvt1.com",
+] as const;
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export interface ZapRunResult {
@@ -30,7 +59,8 @@ export interface ZapRunResult {
  * SRS runTargetedScan(url): runs one ZAP Automation Framework plan in Docker.
  * - Linux: the container shares the host network, so localhost means the user's computer.
  * - Windows/macOS (Docker Desktop): localhost is rewritten to host.docker.internal.
- * ZAP is started with -silent, so it makes no requests of its own (update checks, news).
+ * ZAP is started with -silent, so it makes no requests of its own (update checks, news), and the
+ * browser's own service hosts are blocked (BROWSER_BLOCKED_HOSTS).
  */
 export class DockerZapRunner {
   constructor(
@@ -88,6 +118,10 @@ export class DockerZapRunner {
         "--name",
         container,
         ...(hostNetwork ? ["--network", "host"] : ["--add-host", "host.docker.internal:host-gateway"]),
+        ...BROWSER_BLOCKED_HOSTS.flatMap((host) => ["--add-host", `${host}:127.0.0.1`]),
+        // ZAP looks up its own name "zap"; answer it inside the container instead of the LAN's DNS.
+        "--add-host",
+        "zap:127.0.0.1",
         "-v",
         `${workDir}:${CONTAINER_WORK_DIR}:rw`,
         ZAP_IMAGE,
