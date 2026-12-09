@@ -1,6 +1,6 @@
 {
   "name": "@aegiscode/mcp-server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "AegisCode MCP server: local, zero-upload security scanning tools for AI coding agents",
   "license": "MIT",
   "type": "module",

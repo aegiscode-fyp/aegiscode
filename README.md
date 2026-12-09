@@ -69,7 +69,7 @@ both locations and a higher confidence score.
 <summary><b>Claude Code</b></summary>
 
 ```bash
-claude mcp add aegiscode -- npx -y https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.1.0/aegiscode-mcp-server-0.1.0.tgz
+claude mcp add aegiscode -- npx -y https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.2.0/aegiscode-mcp-server-0.2.0.tgz
 ```
 
 </details>
@@ -86,7 +86,7 @@ Add a **stdio** MCP server:
       "command": "npx",
       "args": [
         "-y",
-        "https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.1.0/aegiscode-mcp-server-0.1.0.tgz"
+        "https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.2.0/aegiscode-mcp-server-0.2.0.tgz"
       ]
     }
   }
@@ -142,11 +142,11 @@ There are two ways to use the package. Pick the one that fits.
 ### ⚡ What the install command does
 
 ```bash
-claude mcp add aegiscode -- npx -y https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.1.0/aegiscode-mcp-server-0.1.0.tgz
+claude mcp add aegiscode -- npx -y https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.2.0/aegiscode-mcp-server-0.2.0.tgz
 ```
 
 ```text
-claude mcp add aegiscode -- npx -y https://github.com/.../aegiscode-mcp-server-0.1.0.tgz
+claude mcp add aegiscode -- npx -y https://github.com/.../aegiscode-mcp-server-0.2.0.tgz
 └────┬───────┘ └───┬───┘ └┬┘ └┬┘ └┬┘ └──────────────────────┬─────────────────────────┘
      1             2      3   4   5                         6
 ```
@@ -175,13 +175,13 @@ claude mcp add aegiscode -- npx -y https://github.com/.../aegiscode-mcp-server-0
 Make it available in **every** project, not only the folder you ran the command in:
 
 ```bash
-claude mcp add --scope user aegiscode -- npx -y https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.1.0/aegiscode-mcp-server-0.1.0.tgz
+claude mcp add --scope user aegiscode -- npx -y https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.2.0/aegiscode-mcp-server-0.2.0.tgz
 ```
 
 Pass dashboard settings with `-e`, **before** the `--`:
 
 ```bash
-claude mcp add aegiscode -e AEGISCODE_URL=https://dashboard.example.com -e AEGISCODE_API_KEY=aegis_... -- npx -y https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.1.0/aegiscode-mcp-server-0.1.0.tgz
+claude mcp add aegiscode -e AEGISCODE_URL=https://dashboard.example.com -e AEGISCODE_API_KEY=aegis_... -- npx -y https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.2.0/aegiscode-mcp-server-0.2.0.tgz
 ```
 
 Check that it is connected:
@@ -199,7 +199,7 @@ Once the npm package is published, the URL can be replaced by its name: `npx -y 
 **1. Install the package as a dev dependency** in your project folder:
 
 ```bash
-npm install --save-dev https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.1.0/aegiscode-mcp-server-0.1.0.tgz
+npm install --save-dev https://github.com/aegiscode-fyp/aegiscode/releases/download/mcp-server-v0.2.0/aegiscode-mcp-server-0.2.0.tgz
 ```
 
 `package.json` now lists `@aegiscode/mcp-server`, and the command `node_modules/.bin/aegiscode-mcp` exists. It is a
