@@ -18,7 +18,7 @@ and only when you approve it.
 
 [![SAST rules](https://img.shields.io/badge/SAST%20rules-65-success)](packages/engine-sast/rules/javascript)
 [![Vulnerability classes](https://img.shields.io/badge/vulnerability%20classes-12-success)](#-what-it-finds)
-[![Tests](https://img.shields.io/badge/tests-260%20passing-success)](#-development)
+[![Tests](https://img.shields.io/badge/tests-261%20passing-success)](#-development)
 [![Zero upload](https://img.shields.io/badge/source%20code%20uploaded-never-critical)](#-zero-upload-by-design)
 
 [**Quick start**](#-quick-start) · [**Install in your project**](#-add-it-to-your-project-team-setup) · [**Tools**](#-mcp-tools) · [**Architecture**](#-architecture) · [**Zero upload**](#-zero-upload-by-design) · [**Roadmap**](#-roadmap) · [**Dashboard repo**](https://github.com/aegiscode-fyp/aegiscode-platform)
@@ -344,7 +344,7 @@ pie showData
 | `90035` | Server-side template injection | 🔴 critical |
 | `20019` | External (open) redirect | 🟡 medium |
 
-Query strings, request bodies and URL path segments (route parameters such as `/files/:name`) are attacked. Without explicit `paths`, `scan_dynamic` seeds the scan with the GET routes declared in the project's code (route parameters and the query parameters each handler reads filled with sample values), so routes no page links to are attacked too. Two scan threads keep the browsers of the DOM XSS rule within a laptop's memory.
+Query strings, request bodies and URL path segments (route parameters such as `/files/:name`) are attacked. Without explicit `paths`, `scan_dynamic` seeds the scan with the GET routes declared in the project's code (route parameters and the query parameters each handler reads filled with sample values), so routes no page links to are attacked too. Two scan threads keep the browsers of the DOM XSS rule within a laptop's memory. The browser's own service hosts (Mozilla remote settings, telemetry, safe browsing, updates) are resolved to 127.0.0.1 inside the ZAP container, so a scan sends nothing to the internet; a network capture confirms it (see `aegiscode-demo-apps/evaluation/zero-upload`).
 
 ZAP's passive checks (missing security headers and the like) are added once per rule, not once per page.
 
@@ -610,7 +610,7 @@ cd aegiscode
 npm ci
 npm run build       # all packages (Turborepo)
 npm run typecheck
-npm test            # 260 unit and integration tests
+npm test            # 261 unit and integration tests
 ```
 
 <details>
